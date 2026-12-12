@@ -94,12 +94,15 @@ TokenTray reuses credentials from the vendor's own Windows tool. It never asks y
 | **Grok** | Grok Build billing endpoint | `.grok/auth.json` with an xAI session |
 | **OpenCode** | OpenCode Go usage (`zen/go` key or `inference/go` OAuth) | An `oc_sk_` console key under auth.json `"opencode"` (preferred), an `opencode-go` key, or the 1.18+ OAuth sign-in in `opencode.db`; no Go plan shows "No OpenCode Go subscription" |
 | **GitHub Copilot** | Copilot quota endpoint | GitHub CLI sign-in or `GH_TOKEN` / `GITHUB_TOKEN` |
+| **Mistral** | Mistral Vibe / API monthly budget | `MISTRAL_API_KEY`, Mistral Vibe's own `.env`, or an existing OpenCode `mistral` key |
+| **Qoder** | Official SDK account usage via a local sidecar | Signed-in `qodercli` session, Node.js, and the Qoder sidecar with its SDK installed |
 
 Codex labels a window by its reported duration, so a free plan's 30-day primary is a monthly limit; Spark and Code review windows appear as extra rows when Codex reports them.
 
 Unsigned or unavailable providers remain visible with their status.
 
 With the official Antigravity CLI installed (`%LOCALAPPDATA%\agy\bin\agy.exe` or on `PATH`), TokenTray reads its read-only `/usage` print first, at most once every five minutes, and shows each reported quota row separately: Gemini 5-hour and weekly, Claude/GPT 5-hour and weekly, and Argon. It does not combine them into a total. If `agy` is absent or fails, the local bridge, Google quota API, and derived activity count remain as fallbacks. Restart TokenTray after installing or removing `agy`.
+Qoder needs a one-time local setup: copy `sidecars/qoder-usage.cjs` to `%APPDATA%\TokenTray\qoder-sdk\qoder-usage.cjs` and run `npm install @qoder-ai/qoder-agent-sdk` in that folder. TokenTray never installs packages, starts a sign-in, or writes or refreshes a credential. Set `TOKENTRAY_QODER_SIDECAR` or `TOKENTRAY_QODER_NODE` if the script or Node.js is elsewhere.
 
 ## Use TokenTray
 
@@ -155,6 +158,8 @@ This is every host TokenTray can contact, and it is the complete list. There is 
 | **Grok** | `cli-chat-proxy.grok.com` |
 | **OpenCode** | `opencode.ai` (`/zen/go/v1/usage` for a key, `/inference/go/v1/usage` for OAuth) |
 | **GitHub Copilot** | `api.github.com` |
+| **Mistral** | `api.mistral.ai` |
+| **Qoder** | `qoder.com` (or `qoder.com.cn` for a China-region session), selected by the official SDK |
 
 Disabling a provider in Settings stops its checks, and so stops its requests. The Antigravity bridge is reached over loopback only; its self-signed certificate is accepted for `127.0.0.1` and nowhere else.
 

@@ -8,6 +8,8 @@ mod cursor;
 mod antigravity;
 mod agy_cli;
 mod extras;
+mod mistral;
+mod qoder;
 mod config;
 mod autostart;
 mod webview2;
@@ -29,6 +31,8 @@ pub struct AppState {
     cursor: Mutex<UsageSnapshot>,
     antigravity: Mutex<UsageSnapshot>,
     extras: Mutex<BTreeMap<String, UsageSnapshot>>,
+    mistral: Mutex<UsageSnapshot>,
+    qoder: Mutex<UsageSnapshot>,
 }
 
 pub fn provider_enabled(app: &AppHandle, id: &str) -> bool { app.state::<AppState>().settings.lock().unwrap().enabled(id) }
@@ -60,7 +64,7 @@ fn save_settings(state: tauri::State<AppState>, settings: config::Settings) -> R
     let newly_enabled: Vec<_> = config::PROVIDERS.into_iter().filter(|id| !current.enabled(id) && settings.enabled(id)).collect();
     *current = settings;
     drop(current);
-    for id in newly_enabled { match id { "codex" => codex::request_refresh(), "claude" => usage::request_refresh(), "cursor" => cursor::request_refresh(), "antigravity" => antigravity::request_refresh(), _ => extras::request_refresh() } }
+    for id in newly_enabled { match id { "codex" => codex::request_refresh(), "claude" => usage::request_refresh(), "cursor" => cursor::request_refresh(), "antigravity" => antigravity::request_refresh(), "mistral" => mistral::request_refresh(), "qoder" => qoder::request_refresh(), _ => extras::request_refresh() } }
     Ok(())
 }
 #[tauri::command]
@@ -126,6 +130,8 @@ fn get_all(state: tauri::State<AppState>) -> BTreeMap<String, UsageSnapshot> {
     out.insert("codex".into(), state.codex.lock().unwrap().clone());
     out.insert("cursor".into(), state.cursor.lock().unwrap().clone());
     out.insert("antigravity".into(), state.antigravity.lock().unwrap().clone());
+    out.insert("mistral".into(), state.mistral.lock().unwrap().clone());
+    out.insert("qoder".into(), state.qoder.lock().unwrap().clone());
     out
 }
 
@@ -135,6 +141,8 @@ fn refresh_usage() {
     codex::request_refresh();
     cursor::request_refresh();
     antigravity::request_refresh();
+    mistral::request_refresh();
+    qoder::request_refresh();
     extras::request_refresh();
 }
 
@@ -262,6 +270,7 @@ fn main() {
             usage: Mutex::new(usage::load_persisted()), codex: Mutex::new(codex::load_persisted()),
             cursor: Mutex::new(cursor::load_persisted()), antigravity: Mutex::new(antigravity::load_persisted()),
             extras: Mutex::new(extras::load_persisted()),
+            mistral: Mutex::new(mistral::load_persisted()), qoder: Mutex::new(qoder::load_persisted()),
         })
         .invoke_handler(tauri::generate_handler![get_startup, set_startup, get_all, get_accounts, get_settings, save_settings, resize_popup, refresh_usage, hide_popup, set_material, set_motion])
         .on_window_event(|w, event| match event {
@@ -342,6 +351,7 @@ fn main() {
             usage::start(app.handle().clone()); codex::start(app.handle().clone());
             cursor::start(app.handle().clone()); antigravity::start(app.handle().clone());
             extras::start(app.handle().clone());
+            mistral::start(app.handle().clone()); qoder::start(app.handle().clone());
             // Automation tools often exclude tray/tool windows from their inventory.
             // This explicit developer mode exposes the same flyout for inspection.
             let inspect = std::env::args().any(|arg| arg == "--inspect");
