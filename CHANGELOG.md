@@ -24,6 +24,13 @@
 ### Security
 
 - Both adapters borrow credentials read-only: no refresh, sign-in, or provider configuration edits, and no credential reaches the frontend.
+- Read-only Command Code adapter: monthly spend plus 5-hour and weekly limits from the desktop app's `/alpha` billing endpoints.
+- Read-only DeepSeek Harness adapter: official balance plus locally priced transcripts. Its credit ring is marked derived, and activity is shown instead of a percentage when no balance is readable.
+- Synthetic-fixture unit tests and UI entries for both providers.
+
+### Dependencies
+
+- `ruzstd` for decoding the Harness's zstd session transcripts.
 
 ## [0.1.1] - 2026-09-21
 

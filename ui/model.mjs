@@ -10,6 +10,8 @@ export const PROVIDERS = [
   {id:'mistral',name:'Mistral',mark:'MI',source:'Mistral Vibe budget',help:'Set MISTRAL_API_KEY, sign in with Mistral Vibe, or use an existing OpenCode mistral key.'},
   {id:'kilo',name:'Kilo',mark:'KL',source:'Kilo coding plans',help:'Run the Kilo CLI (kilo) and sign in. TokenTray reads that sign-in only.'},
   {id:'apify',name:'Apify',mark:'AP',source:'Apify limits endpoint',help:'Run apify login or export APIFY_TOKEN. TokenTray never asks you to paste a token.'},
+  {id:'commandcode',name:'Command Code',mark:'CC',source:'Command Code billing',help:'Sign in with the Command Code desktop app. TokenTray reads its saved key only.'},
+  {id:'deepseek',name:'DeepSeek Harness',mark:'DS',source:'DeepSeek balance / local sessions',help:'Install and sign in with the DeepSeek Harness (~/.dsh). TokenTray reads its balance and local transcripts only.'},
 ];
 export function percent(w) { return w && w.count == null && Number.isFinite(w.used) && w.used >= 0 ? Math.round(w.used * 100) : null; }
 export function resetText(at, now=Date.now()) {

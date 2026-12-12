@@ -52,3 +52,9 @@ test('first run reports a found session for every provider that is not signed ou
   assert.equal(found.find(f=>f.id==='claude').state,'Sign in needed');
   assert.equal(found.find(f=>f.id==='grok').state,'Not found');
   assert.ok(found.every(f=>f.found===(f.state==='Signed in')));});
+test('the Command Code and DeepSeek Harness entries describe where their readings come from',()=>{
+  const cc=PROVIDERS.find(p=>p.id==='commandcode'), ds=PROVIDERS.find(p=>p.id==='deepseek');
+  assert.ok(cc&&ds);
+  assert.match(cc.source,/billing/);assert.match(ds.source,/balance/);
+  assert.match(cc.help,/desktop app/);assert.match(ds.help,/~?\.dsh/);
+  assert.equal(discovery({commandcode:{status:'ok'},deepseek:{status:'absent'}}).length,PROVIDERS.length);});
