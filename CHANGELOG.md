@@ -13,6 +13,11 @@
 
 - Credentials remain read-only throughout; TokenTray makes no Codex HTTP request and refreshes no provider sign-in.
 - Antigravity now reads the official `agy` CLI's read-only `/usage` print first when installed, showing Gemini 5-hour/weekly and Claude/GPT 5-hour/weekly/Argon as separate windows. The CLI runs hidden with piped stdio and a timeout, at most once every five minutes including manual refreshes; the local bridge, Google quota API and derived activity count remain as fallbacks.
+- Read-only Mistral monthly budget adapter using an existing `MISTRAL_API_KEY`, Mistral Vibe `.env`, or OpenCode `mistral` key.
+
+### Security
+
+- The Mistral adapter sends the borrowed key only to `api.mistral.ai`, with redirects disabled.
 
 ## [0.1.1] - 2026-09-21
 

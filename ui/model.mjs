@@ -7,6 +7,7 @@ export const PROVIDERS = [
   {id:'grok',name:'Grok',mark:'GR',source:'Grok Build billing',help:'Sign in with Grok CLI using an xAI account.'},
   {id:'opencode',name:'OpenCode',mark:'OC',source:'OpenCode Go plan',help:'Connect the OpenCode Go plan in OpenCode. Other provider keys do not represent Go usage.'},
   {id:'copilot',name:'GitHub Copilot',mark:'GH',source:'Copilot quota endpoint',help:'Sign in with GitHub CLI (gh auth login) to an account with Copilot.'},
+  {id:'mistral',name:'Mistral',mark:'MI',source:'Mistral Vibe budget',help:'Set MISTRAL_API_KEY, sign in with Mistral Vibe, or use an existing OpenCode mistral key.'},
 ];
 export function percent(w) { return w && w.count == null && Number.isFinite(w.used) && w.used >= 0 ? Math.round(w.used * 100) : null; }
 export function resetText(at, now=Date.now()) {
@@ -125,7 +126,7 @@ export function ringHex(id, p, dark) {
   if (mode === 'accent') return accentHex(id, dark);
   return toneHex(p, dark);
 }
-const PROVIDER_ACCENTS={light:['#006d77','#a95735','#585b83','#446dc0','#966900','#697180','#656c59','#7957aa'],dark:['#6edbd5','#e5a084','#bbb9ef','#98b4ed','#d6bd7f','#d4d8e3','#b4c3a2','#c4a5f0']};
+const PROVIDER_ACCENTS={light:['#006d77','#a95735','#585b83','#446dc0','#966900','#697180','#656c59','#7957aa','#b23a48'],dark:['#6edbd5','#e5a084','#bbb9ef','#98b4ed','#d6bd7f','#d4d8e3','#b4c3a2','#c4a5f0','#f19c99']};
 export function providerSwatch(dark) { return `conic-gradient(${(dark?PROVIDER_ACCENTS.dark:PROVIDER_ACCENTS.light).join(',')})`; }
 
 // Keep navigation and provider changes from moving the header's click targets.
