@@ -1,4 +1,4 @@
-import {PROVIDERS,providerList,percent,resetText,shortResetText,statusText,ageText,cooldownText,visibleWindows,innerWindow,enabledProviders,POPUP_WIDTH,accountText,tileStatus,oldestRead,reportingCount,discovery,LAYOUTS,layoutId,RING_MODES,RING_ACCENTS,DEFAULT_ACCENT,RING_COLORS,ringMode,ringHex,accentHex,toneHex,providerSwatch} from './model.mjs';
+import {PROVIDERS,providerList,percent,countText,resetText,shortResetText,statusText,ageText,cooldownText,visibleWindows,innerWindow,enabledProviders,POPUP_WIDTH,accountText,tileStatus,oldestRead,reportingCount,discovery,LAYOUTS,layoutId,RING_MODES,RING_ACCENTS,DEFAULT_ACCENT,RING_COLORS,ringMode,ringHex,accentHex,toneHex,providerSwatch} from './model.mjs';
 const native = !!window.__TAURI__;
 const invoke = (name,args) => window.__TAURI__.core.invoke(name,args);
 const $ = id => document.getElementById(id);
@@ -89,12 +89,12 @@ function readingOf(provider,now) {
   const state=signedOut?'signin':unreachable?'error':stale?'stale':p==null?'empty':'ok';
   const hex=state==='error'?toneHex(100,dark()):state==='stale'?null:ringHex(settings.ring_color,p,dark());
   const innerHex=state==='ok'?ringHex(settings.ring_color,ip,dark()):null;
-  const value=windows[0]?.count!=null?'~'+windows[0].count:p==null?'—':p+'%';
+  const value=windows[0]?.count!=null?countText(windows[0].count,true):p==null?'—':p+'%';
   return {s,windows,p,inner,ip,state,hex,innerHex,value,tile:tileStatus(s,now),status:statusText(s,now)};
 }
 function describe(provider,r) {
   const parts=[];
-  if(r.p!=null)parts.push(r.windows[0].label+' '+r.p+'%');else if(r.windows[0]?.count!=null)parts.push(r.windows[0].label+' ~'+r.windows[0].count);
+  if(r.p!=null)parts.push(r.windows[0].label+' '+r.p+'%');else if(r.windows[0]?.count!=null)parts.push(r.windows[0].label+' '+countText(r.windows[0].count));
   if(r.ip!=null)parts.push(r.inner.label+' '+r.ip+'%');
   return provider.name+': '+(parts.length?parts.join(', ')+', '+r.status:r.status)+'. '+(selected===provider.id?'Hide':'Show')+' details';
 }
@@ -151,7 +151,7 @@ function renderDetail(now) {
   if(['needsAuth','absent'].includes(r.s?.status))body.append(node('p','guidance',provider.help));
   for(const w of r.windows) {
     const row=node('div','window'), line=node('div','window-heading'), p=percent(w);
-    const amount=node('strong','',w.detail??(w.count!=null?`~${w.count}`:p==null?'—':`${p}%`));
+    const amount=node('strong','',w.detail??(w.count!=null?countText(w.count):p==null?'—':`${p}%`));
     paint(amount,ringHex(settings.ring_color,p,dark()));
     line.append(node('span','',w.label),amount);row.append(line);
     if(p!=null) {
