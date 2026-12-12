@@ -77,7 +77,7 @@ test('without a native account list the claude row stays single and plain',()=>{
 });
 test('disabling one claude account stops only that row',()=>{
   const accounts=[{id:'claude',name:'Claude'},{id:'claude-work',name:'Claude (work)'}];
-  assert.deepEqual(enabledProviders({disabled:['claude-work']},accounts).map(p=>p.id),['codex','claude','cursor','antigravity','glm','grok','opencode','copilot']);
+  assert.deepEqual(enabledProviders({disabled:['claude-work']},accounts).map(p=>p.id),PROVIDERS.map(p=>p.id));
   assert.deepEqual(enabledProviders({disabled:['claude']},accounts).map(p=>p.id).filter(id=>id.startsWith('claude')),['claude-work']);
   assert.equal(enabledProviders({disabled:['claude','claude-work']},accounts).length,PROVIDERS.length-1);
 });

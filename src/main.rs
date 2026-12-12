@@ -75,7 +75,6 @@ fn save_settings(state: tauri::State<AppState>, settings: config::Settings) -> R
     *current = settings;
     drop(current);
     for id in newly_enabled { match id { "codex" => codex::request_refresh(), "claude" => usage::request_refresh(), "cursor" => cursor::request_refresh(), "antigravity" => antigravity::request_refresh(), "mistral" => mistral::request_refresh(), "commandcode" => commandcode::request_refresh(), "deepseek" => deepseek::request_refresh(), _ => extras::request_refresh() } }
-    for id in newly_enabled { match id { "codex" => codex::request_refresh(), "claude" => usage::request_refresh(), "cursor" => cursor::request_refresh(), "antigravity" => antigravity::request_refresh(), _ => extras::request_refresh() } }
     if claude_newly_enabled { usage::request_refresh(); }
     Ok(())
 }
