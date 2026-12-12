@@ -1,6 +1,6 @@
 export const PROVIDERS = [
   {id:'codex',name:'Codex',mark:'CX',source:'Codex app-server',help:'Sign in to the native Codex CLI with your ChatGPT account.'},
-  {id:'claude',name:'Claude Code',mark:'CL',source:'Claude usage endpoint',help:'Sign in with Claude Code. TokenTray reads the Windows session already on this PC.'},
+  {id:'claude',name:'Claude',mark:'CL',source:'Claude usage endpoint',help:'Sign in with Claude Code. TokenTray reads the Windows session already on this PC.'},
   {id:'cursor',name:'Cursor',mark:'CU',source:'Cursor usage endpoint',help:'Install Cursor and sign in to your account.'},
   {id:'antigravity',name:'Antigravity',mark:'AG',source:'Official agy CLI / local bridge',help:'Install and sign in with the agy CLI or open Antigravity. Some accounts expose only an activity count.'},
   {id:'glm',name:'GLM',mark:'GL',source:'Z.ai Coding Plan',help:'Connect your Z.ai plan in Claude Code, ZCode, or OpenCode.'},
@@ -60,7 +60,18 @@ export function visibleWindows(s) { return ['needsAuth','absent'].includes(s?.st
 // window (inner), e.g. a weekly limit beside a 5-hour limit. One window keeps a single ring.
 export function innerWindow(windows) { return (windows || []).slice(1).find(w => percent(w) != null) ?? null; }
 
-export function enabledProviders(settings) { const disabled=new Set(settings?.disabled ?? []);return PROVIDERS.filter(p=>!disabled.has(p.id)); }
+// Claude reports one row per signed-in account. The static entry stands in until the
+// native side lists them (browser preview, or before the first discovery). `family`
+// keeps every account row on Claude's own accent.
+export function providerList(claudeAccounts) {
+  return PROVIDERS.flatMap(p => {
+    if (p.id !== 'claude') return [p];
+    const accounts = claudeAccounts?.length ? claudeAccounts : [{id:p.id, name:p.name}];
+    return accounts.map(a => ({...p, id:a.id, name:a.name, family:p.id}));
+  });
+}
+
+export function enabledProviders(settings, claudeAccounts) { const disabled=new Set(settings?.disabled ?? []);return providerList(claudeAccounts).filter(p=>!disabled.has(p.id)); }
 
 // A tile carries one short line: the next reset while a reading holds, otherwise the reason
 // it does not. 'warn' and 'bad' tint that line so the grid shows what needs a look.
@@ -159,8 +170,8 @@ export function reportingCount(providers, snapshots) {
 
 // First run lists what this PC already has a session for, reading the same snapshots the
 // overview does. TokenTray signs in to nothing on its own.
-export function discovery(snapshots) {
-  return PROVIDERS.map(p => {
+export function discovery(snapshots, claudeAccounts) {
+  return providerList(claudeAccounts).map(p => {
     const status = snapshots?.[p.id]?.status;
     const found = !!status && !['needsAuth','absent'].includes(status);
     return {id:p.id, name:p.name, found, state: found ? 'Signed in' : status === 'needsAuth' ? 'Sign in needed' : 'Not found'};

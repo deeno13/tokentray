@@ -1,10 +1,11 @@
-import {PROVIDERS,percent,resetText,shortResetText,statusText,ageText,cooldownText,visibleWindows,innerWindow,enabledProviders,POPUP_WIDTH,accountText,tileStatus,oldestRead,reportingCount,discovery,LAYOUTS,layoutId,RING_MODES,RING_ACCENTS,DEFAULT_ACCENT,RING_COLORS,ringMode,ringHex,accentHex,toneHex,providerSwatch} from './model.mjs';
+import {PROVIDERS,providerList,percent,resetText,shortResetText,statusText,ageText,cooldownText,visibleWindows,innerWindow,enabledProviders,POPUP_WIDTH,accountText,tileStatus,oldestRead,reportingCount,discovery,LAYOUTS,layoutId,RING_MODES,RING_ACCENTS,DEFAULT_ACCENT,RING_COLORS,ringMode,ringHex,accentHex,toneHex,providerSwatch} from './model.mjs';
 const native = !!window.__TAURI__;
 const invoke = (name,args) => window.__TAURI__.core.invoke(name,args);
 const $ = id => document.getElementById(id);
 const OUTER = 175.93, INNER = 131.95;
 let accounts = {}, startupEnabled=false, startupAvailable=!native, settingsBusy=false;
 let snapshots = {}, settings = {disabled:[],acrylic:true,start_minimized:true,ring_color:'urgency',layout:'grid'}, selected = null, page = 'overview';
+let claudeAccounts = [];
 function node(tag,className,text) { const n=document.createElement(tag);if(className)n.className=className;if(text!=null)n.textContent=text;return n; }
 let noticeTimer=0;
 function notice(message,transient) {
@@ -50,18 +51,20 @@ function spinRings(ids) {
   }
 }
 function selectProvider(id) { selected=selected===id?null:id;render(); }
+// Account rows keep their provider family's accent alongside their own id class.
+const providerClass = p => p.family && p.family!==p.id ? p.id+' '+p.family : p.id;
 function createTile(provider) {
-  const button=node('button','provider '+provider.id);button.type='button';button.dataset.provider=provider.id;
+  const button=node('button','provider '+providerClass(provider));button.type='button';button.dataset.provider=provider.id;
   button.setAttribute('aria-controls','detail');
   const ring=node('span','ring'), value=node('strong','value'), {svg,circles}=ringSvg();
   ring.append(svg,value);
   const text=node('span','provider-text'), name=node('span','provider-name',provider.name), status=node('span','provider-status');
   text.append(name,status);button.append(ring,text);
   button.addEventListener('click',()=>selectProvider(provider.id));
-  return {button,value,status,circles,svg};
+  return {button,name,value,status,circles,svg};
 }
 function createRow(provider) {
-  const button=node('button','provider-row '+provider.id);button.type='button';button.dataset.provider=provider.id;
+  const button=node('button','provider-row '+providerClass(provider));button.type='button';button.dataset.provider=provider.id;
   button.setAttribute('aria-controls','detail');
   const top=node('span','row-top'), name=node('span','provider-name',provider.name), value=node('strong','value');
   top.append(name,value);
@@ -72,7 +75,7 @@ function createRow(provider) {
   inner.max=100;innerWrap.append(inner,secondary);
   button.append(top,outer,meta,innerWrap);
   button.addEventListener('click',()=>selectProvider(provider.id));
-  return {button,value,outer,window:window_,reset,innerWrap,inner,secondary};
+  return {button,name,value,outer,window:window_,reset,innerWrap,inner,secondary};
 }
 
 // One reading, resolved once per provider so the grid, the stack and the details agree.
@@ -111,6 +114,7 @@ function renderOverview(providers,now) {
     button.setAttribute('aria-expanded',String(selected===provider.id));
     button.setAttribute('aria-label',describe(provider,r));
     button.dataset.state=r.state;
+    entry.name.textContent=provider.name;
     entry.value.textContent=r.value;
     paint(button,r.hex);paint(button,r.innerHex,'--inner-color');
     if(layout==='grid') {
@@ -140,7 +144,7 @@ function renderOverview(providers,now) {
 function renderDetail(now) {
   $('detail').replaceChildren();$('detail').hidden=!selected;
   if(!selected)return;
-  const provider=PROVIDERS.find(p=>p.id===selected), r=readingOf(provider,now);
+  const provider=providerList(claudeAccounts).find(p=>p.id===selected), r=readingOf(provider,now);
   const body=node('div','provider-body'), heading=node('div','detail-heading');
   heading.append(node('span','detail-name',provider.name),node('span','detail-account',accountText(accounts[selected],r.s)));
   body.append(heading);
@@ -163,10 +167,10 @@ function renderDetail(now) {
   if(note&&note!=='Codex app-server')body.append(node('p','guidance',note));
   body.append(node('div','source',`${provider.source} · ${ageText(r.s?.fetched_at,now)}`));
   if(selected!==revealedProvider)body.classList.add('detail-enter');
-  $('detail').className=provider.id;$('detail').append(body);
+  $('detail').className=providerClass(provider);$('detail').append(body);
 }
 function render() {
-  const now=Date.now(), providers=enabledProviders(settings);
+  const now=Date.now(), providers=enabledProviders(settings,claudeAccounts);
   if(!providers.some(p=>p.id===selected))selected=null;
   renderOverview(providers,now);
   renderDetail(now);
@@ -181,7 +185,7 @@ function render() {
 }
 function renderDiscovery() {
   const list=$('discovery-list');list.replaceChildren();
-  for(const entry of discovery(snapshots)) {
+  for(const entry of discovery(snapshots,claudeAccounts)) {
     const row=node('div','discovery-row');
     row.append(node('span','discovery-name',entry.name),node('span','discovery-state',entry.state));
     row.dataset.found=String(entry.found);list.append(row);
@@ -207,7 +211,7 @@ function resize() {
   });
 }
 function updateAccounts() {
-  for(const provider of PROVIDERS){const el=$('account-'+provider.id);if(el)el.textContent=accountText(accounts[provider.id],snapshots[provider.id],settings.disabled.includes(provider.id));}
+  for(const provider of providerList(claudeAccounts)){const el=$('account-'+provider.id);if(el)el.textContent=accountText(accounts[provider.id],snapshots[provider.id],settings.disabled.includes(provider.id));}
 }
 
 // A radiogroup of labelled buttons with roving focus, shared by the layout and ring modes.
@@ -264,7 +268,7 @@ function setSettingsBusy(busy) {
   $('settings-page').setAttribute('aria-busy',String(busy));
 }
 function syncSettingsControls() {
-  for(const provider of PROVIDERS){const input=$('toggle-'+provider.id);if(input)input.checked=!settings.disabled.includes(provider.id);}
+  for(const provider of providerList(claudeAccounts)){const input=$('toggle-'+provider.id);if(input)input.checked=!settings.disabled.includes(provider.id);}
   $('acrylic').checked=settings.acrylic;
   $('start-minimized').checked=settings.start_minimized!==false;
   $('startup').checked=startupEnabled;
@@ -308,7 +312,7 @@ function renderSettings() {
     buttons[next].focus();buttons[next].click();
   });
   $('provider-settings').replaceChildren();
-  for(const provider of PROVIDERS) {
+  for(const provider of providerList(claudeAccounts)) {
     const label=node('label','setting'), input=node('input');input.type='checkbox';input.id='toggle-'+provider.id;
     input.addEventListener('change',()=>{
       const disabled=new Set(settings.disabled);if(input.checked)disabled.delete(provider.id);else disabled.add(provider.id);
@@ -384,12 +388,29 @@ document.addEventListener('keydown',e=>{
 $('refresh').addEventListener('click',async()=>{
   if($('refresh').disabled)return;
   if(!native){notice('Sample preview only. Live readings appear in the Windows app.',true);return;}
-  manualRefresh=new Set(enabledProviders(settings).map(p=>p.id));
+  manualRefresh=new Set(enabledProviders(settings,claudeAccounts).map(p=>p.id));
   spinRings(manualRefresh);
   $('refresh').disabled=true;$('refresh').setAttribute('aria-busy','true');
   try{await invoke('refresh_usage');notice('Refresh requested. Provider cooldowns still apply.',true);}catch{notice('Refresh failed. Try restarting TokenTray.');}
   setTimeout(()=>{$('refresh').disabled=false;$('refresh').setAttribute('aria-busy','false');},1500);
 });
+// A reading is fresh only when its fetch time moved forward; a rebroadcast of a
+// cooldown or a failure keeps the old timestamp and stays still.
+function onReading(id,payload) {
+  const fresh=(payload?.fetched_at??0)>(snapshots[id]?.fetched_at??0);
+  snapshots[id]=payload;
+  if(fresh&&!manualRefresh.delete(id))spinRings([id]);
+  render();
+}
+// Claude account rows arrive at runtime; each gets the same per-provider listener.
+const listenedClaude=new Set(['claude']);
+async function listenClaudeAccounts() {
+  for(const a of claudeAccounts) {
+    if(listenedClaude.has(a.id))continue;
+    listenedClaude.add(a.id);
+    await window.__TAURI__.event.listen(a.id,e=>onReading(a.id,e.payload));
+  }
+}
 if(native){
   setSettingsBusy(true);
   try {
@@ -398,14 +419,10 @@ if(native){
     try{startupEnabled=await invoke('get_startup');startupAvailable=true;}catch{notice('Could not read Windows startup settings.');}
     await window.__TAURI__.event.listen('accounts',e=>{accounts=e.payload;updateAccounts();resize();});
     accounts=await invoke('get_accounts');
-    for(const p of PROVIDERS)await window.__TAURI__.event.listen(p.id==='claude'?'usage':p.id,e=>{
-      // A reading is fresh only when its fetch time moved forward; a rebroadcast of a
-      // cooldown or a failure keeps the old timestamp and stays still.
-      const fresh=(e.payload?.fetched_at??0)>(snapshots[p.id]?.fetched_at??0);
-      snapshots[p.id]=e.payload;
-      if(fresh&&!manualRefresh.delete(p.id))spinRings([p.id]);
-      render();
-    });
+    for(const p of PROVIDERS)await window.__TAURI__.event.listen(p.id==='claude'?'usage':p.id,e=>onReading(p.id,e.payload));
+    await window.__TAURI__.event.listen('claude-accounts',async e=>{claudeAccounts=e.payload;await listenClaudeAccounts();renderSettings();render();});
+    claudeAccounts=await invoke('get_claude_accounts')??[];
+    await listenClaudeAccounts();
     await window.__TAURI__.event.listen('notice',e=>notice(e.payload));
     await window.__TAURI__.event.listen('open-settings',()=>showPage('settings'));
     await window.__TAURI__.event.listen('popup-hidden',()=>{if(page!=='first-run')showPage('overview');});

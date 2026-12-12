@@ -88,6 +88,8 @@ TokenTray reuses credentials from the vendor's own Windows tool. It never asks y
 |---|---|---|
 | **Codex** | `codex app-server` / `account/rateLimits/read`, falling back to the newest local session snapshot | Native Codex CLI signed in with ChatGPT; the fallback reads `~/.codex/sessions` read-only and is marked stale |
 | **Claude Code** | Usage endpoint | `.claude/.credentials.json`; honors `CLAUDE_CONFIG_DIR` |
+| **Codex** | `codex app-server` / `account/rateLimits/read` | Native Codex CLI signed in with ChatGPT |
+| **Claude Code** | Usage endpoint | `.claude/.credentials.json`; honors `CLAUDE_CONFIG_DIR`; every signed-in `~/.claude-<slug>` account gets its own row |
 | **Cursor** | Usage summary | Signed-in editor; reads `state.vscdb` only |
 | **Antigravity** | Official `agy` CLI `/usage` print when installed; otherwise local bridge, quota API, or derived activity count | Installed and signed in; a derived count is not a quota percentage |
 | **GLM** | Z.ai / BigModel Coding Plan | Existing key in Claude Code, ZCode, or OpenCode |
@@ -109,6 +111,13 @@ Unsigned or unavailable providers remain visible with their status.
 
 With the official Antigravity CLI installed (`%LOCALAPPDATA%\agy\bin\agy.exe` or on `PATH`), TokenTray reads its read-only `/usage` print first, at most once every five minutes, and shows each reported quota row separately: Gemini 5-hour and weekly, Claude/GPT 5-hour and weekly, and Argon. It does not combine them into a total. If `agy` is absent or fails, the local bridge, Google quota API, and derived activity count remain as fallbacks. Restart TokenTray after installing or removing `agy`.
 Qoder needs a one-time local setup: copy `sidecars/qoder-usage.cjs` to `%APPDATA%\TokenTray\qoder-sdk\qoder-usage.cjs` and run `npm install @qoder-ai/qoder-agent-sdk` in that folder. TokenTray never installs packages, starts a sign-in, or writes or refreshes a credential. Set `TOKENTRAY_QODER_SIDECAR` or `TOKENTRAY_QODER_NODE` if the script or Node.js is elsewhere.
+### Claude accounts
+
+TokenTray lists every Claude account Claude Code has signed in to on this PC: `~/.claude` (or `CLAUDE_CONFIG_DIR`) and each `~/.claude-<slug>` folder holding a sign-in. Each account is its own provider row, named from its sign-in (Claude Gmail, Claude Acme), from its folder until it has one (Claude (work)), and plain Claude when it is the only account. A folder Claude Code has not signed in to is not an account.
+
+Switching a row off stops reading that account and keeps its sign-in. Credentials, cached readings, the five-minute request floor (manual refresh included), and 429 retry deadlines stay separate per account, including after rate limiting or restarts. The default account keeps its existing settings and cache.
+
+Discovery is read-only: TokenTray creates no accounts or folders, starts no sign-ins, and refreshes no tokens. An expired credential shows *Sign-in needed* until Claude Code refreshes it on its next use.
 
 ## Use TokenTray
 
@@ -225,6 +234,7 @@ Windows CI runs the tests, a `cargo-deny` dependency audit, and the locked relea
 - **Provider unavailable:** sign in with the vendor's Windows tool. WSL-only sign-ins and multiple accounts are not supported.
 - **Antigravity shows a count:** this is a derived activity count, not a quota percentage. A CLI reading is only shown when the installed `agy` CLI can print its signed-in quota.
 - **Kimi or Kiro says sign-in needed:** their CLI access tokens expire. Run the vendor's CLI to renew it; TokenTray never refreshes tokens or edits provider sessions.
+- **Provider unavailable:** sign in with the vendor's Windows tool. WSL-only sign-ins are not supported.
 - **Antigravity shows a count:** this is a derived activity count, not a quota percentage.
 - **DeepSeek shows activity instead of a percentage:** the balance could not be read; TokenTray does not invent a credit percentage.
 - **Startup stopped working:** disable and re-enable it after moving the executable.

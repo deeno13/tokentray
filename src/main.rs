@@ -19,6 +19,7 @@ mod amp;
 mod config;
 mod autostart;
 mod webview2;
+mod claude_accounts;
 
 use std::{collections::BTreeMap, sync::Mutex};
 use tauri::{AppHandle, Manager};
@@ -32,7 +33,7 @@ pub struct AppState {
     settings: Mutex<config::Settings>,
     popup_size: Mutex<(u32, u32)>,
     popup_monitor: Mutex<Option<tauri::PhysicalPosition<f64>>>,
-    usage: Mutex<UsageSnapshot>,
+    usage: Mutex<BTreeMap<String, UsageSnapshot>>,
     codex: Mutex<UsageSnapshot>,
     cursor: Mutex<UsageSnapshot>,
     antigravity: Mutex<UsageSnapshot>,
@@ -69,9 +70,12 @@ fn save_settings(state: tauri::State<AppState>, settings: config::Settings) -> R
     }
     settings.save()?;
     let newly_enabled: Vec<_> = config::PROVIDERS.into_iter().filter(|id| !current.enabled(id) && settings.enabled(id)).collect();
+    // Claude account rows are discovered at runtime, so they are not in PROVIDERS.
+    let claude_newly_enabled = claude_accounts::profiles().iter().any(|p| !current.enabled(&p.id) && settings.enabled(&p.id));
     *current = settings;
     drop(current);
     for id in newly_enabled { match id { "codex" => codex::request_refresh(), "claude" => usage::request_refresh(), "cursor" => cursor::request_refresh(), "antigravity" => antigravity::request_refresh(), "mistral" => mistral::request_refresh(), "commandcode" => commandcode::request_refresh(), "deepseek" => deepseek::request_refresh(), _ => extras::request_refresh() } }
+    if claude_newly_enabled { usage::request_refresh(); }
     Ok(())
 }
 #[tauri::command]
@@ -131,9 +135,11 @@ pub fn applog(_line: &str) {}
 #[tauri::command]
 fn get_accounts(state: tauri::State<AppState>) -> BTreeMap<String, account::Account> { state.accounts.lock().unwrap().clone() }
 #[tauri::command]
+fn get_claude_accounts() -> Vec<claude_accounts::AccountView> { claude_accounts::views(&claude_accounts::profiles()) }
+#[tauri::command]
 fn get_all(state: tauri::State<AppState>) -> BTreeMap<String, UsageSnapshot> {
     let mut out = state.extras.lock().unwrap().clone();
-    out.insert("claude".into(), state.usage.lock().unwrap().clone());
+    out.extend(state.usage.lock().unwrap().clone());
     out.insert("codex".into(), state.codex.lock().unwrap().clone());
     out.insert("cursor".into(), state.cursor.lock().unwrap().clone());
     out.insert("antigravity".into(), state.antigravity.lock().unwrap().clone());
@@ -282,7 +288,7 @@ fn main() {
             extras: Mutex::new(extras::load_persisted()),
             mistral: Mutex::new(mistral::load_persisted()),
         })
-        .invoke_handler(tauri::generate_handler![get_startup, set_startup, get_all, get_accounts, get_settings, save_settings, resize_popup, refresh_usage, hide_popup, set_material, set_motion])
+        .invoke_handler(tauri::generate_handler![get_startup, set_startup, get_all, get_accounts, get_settings, save_settings, resize_popup, refresh_usage, hide_popup, set_material, set_motion, get_claude_accounts])
         .on_window_event(|w, event| match event {
             tauri::WindowEvent::Focused(false) => {
                 if !std::env::args().any(|arg| arg == "--inspect") {
