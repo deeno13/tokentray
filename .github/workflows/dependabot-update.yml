@@ -1,0 +1,63 @@
+# Dependabot rebases its PRs only on merge conflicts. When main fixes something
+# every PR depends on, such as a new dependency-audit advisory, the open
+# Dependabot PRs keep their old failing checks. This workflow brings each one up
+# to date with main and reruns the Windows checks on the new head.
+#
+# Pushes made with GITHUB_TOKEN start no workflows, so the checks are started
+# explicitly through workflow_dispatch. Dependabot treats a branch it did not
+# push to as edited and stops rebasing that PR itself; it still closes the PR
+# when a newer version supersedes it.
+name: Update Dependabot PRs
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+concurrency:
+  group: dependabot-update
+  cancel-in-progress: true
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Merge main into behind Dependabot PRs and rerun checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          prs=$(gh pr list --author 'app/dependabot' --state open --json number,headRefName \
+            --jq '.[] | "\(.number) \(.headRefName)"')
+          # Read the list on its own descriptor so commands in the loop cannot consume it.
+          while read -r number branch <&3; do
+            [ -n "$number" ] || continue
+            behind=$(gh api "repos/$GH_REPO/compare/$branch...main" --jq .ahead_by)
+            if [ "$behind" = "0" ]; then
+              echo "#$number is up to date; skipping"
+              continue
+            fi
+            before=$(gh api "repos/$GH_REPO/pulls/$number" --jq .head.sha)
+            # A conflicting branch is refused here; Dependabot rebases those itself.
+            if ! gh api -X PUT "repos/$GH_REPO/pulls/$number/update-branch" \
+                -f expected_head_sha="$before" >/dev/null; then
+              echo "#$number could not be updated; skipping"
+              continue
+            fi
+            # The update is asynchronous. Start the checks once the new head exists.
+            for _ in $(seq 30); do
+              after=$(gh api "repos/$GH_REPO/pulls/$number" --jq .head.sha)
+              [ "$after" != "$before" ] && break
+              sleep 2
+            done
+            if [ "$after" = "$before" ]; then
+              echo "#$number head did not move; skipping checks"
+              continue
+            fi
+            echo "#$number updated to $after"
+            gh workflow run windows.yml --ref "$branch"
+          done 3<<< "$prs"
