@@ -215,12 +215,22 @@ enum FetchErr {
 }
 
 fn fetch_once(cookie: &str) -> Result<serde_json::Value, FetchErr> {
-    let agent = ureq::AgentBuilder::new().redirects(0).timeout(Duration::from_secs(15)).build();
-    match agent.get(ENDPOINT).set("Cookie", cookie).set("Accept", "application/json").call() {
-        Ok(r) => r.into_json::<serde_json::Value>().map_err(|e| FetchErr::Other(format!("parse: {e}"))),
-        Err(ureq::Error::Status(401, _)) | Err(ureq::Error::Status(403, _)) => Err(FetchErr::NeedsAuth),
-        Err(ureq::Error::Status(429, r)) => Err(FetchErr::RateLimited(r.header("retry-after").and_then(|s| s.parse().ok()).unwrap_or(300))),
-        Err(ureq::Error::Status(code, _)) => Err(FetchErr::Other(format!("HTTP {code}"))),
+    let agent = ureq::Agent::config_builder()
+        .max_redirects(0)
+        .http_status_as_error(false)
+        .timeout_global(Some(Duration::from_secs(15)))
+        .build()
+        .new_agent();
+    match agent.get(ENDPOINT).header("Cookie", cookie).header("Accept", "application/json").call() {
+        Ok(mut r) => {
+            let code = r.status().as_u16();
+            match code {
+                401 | 403 => Err(FetchErr::NeedsAuth),
+                429 => Err(FetchErr::RateLimited(r.headers().get("retry-after").and_then(|v| v.to_str().ok()).and_then(|s| s.parse().ok()).unwrap_or(300))),
+                400..=599 => Err(FetchErr::Other(format!("HTTP {code}"))),
+                _ => r.body_mut().read_json::<serde_json::Value>().map_err(|e| FetchErr::Other(format!("parse: {e}"))),
+            }
+        }
         Err(e) => Err(FetchErr::Other(format!("{e}"))),
     }
 }

@@ -42,7 +42,6 @@
 use crate::usage::{LimitWindow, UsageSnapshot};
 use crate::AppState;
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -188,14 +187,23 @@ fn listening_ports(pid: u32) -> Vec<u16> {
     ports
 }
 
-/// Loopback only: the self-signed certificate is accepted for 127.0.0.1 alone (never used for any public request)
+/// Loopback only: the self-signed certificate is accepted for 127.0.0.1 alone (never used for any public request).
+/// ureq 3 configures TLS through TlsConfig instead of a custom connector: NativeTls with verification
+/// disabled is equivalent to the old connector, and this agent is only ever given 127.0.0.1 URLs.
 fn local_agent() -> Option<ureq::Agent> {
-    let tls = native_tls::TlsConnector::builder()
-        .danger_accept_invalid_certs(true)
-        .danger_accept_invalid_hostnames(true)
-        .build()
-        .ok()?;
-    Some(ureq::AgentBuilder::new().tls_connector(Arc::new(tls)).timeout(Duration::from_secs(10)).build())
+    let tls = ureq::tls::TlsConfig::builder()
+        .provider(ureq::tls::TlsProvider::NativeTls)
+        .disable_verification(true)
+        .build();
+    Some(
+        ureq::Agent::config_builder()
+            .tls_config(tls)
+            .max_redirects(5)
+            .http_status_as_error(false)
+            .timeout_global(Some(Duration::from_secs(10)))
+            .build()
+            .new_agent(),
+    )
 }
 
 fn bridge_quota(ep: &Endpoint) -> Result<Vec<LimitWindow>, String> {
@@ -205,21 +213,27 @@ fn bridge_quota(ep: &Endpoint) -> Result<Vec<LimitWindow>, String> {
         let url = format!("https://127.0.0.1:{port}{LS_SERVICE}");
         match agent
             .post(&url)
-            .set("Content-Type", "application/json")
-            .set(CSRF_HEADER, &ep.csrf)
-            .send_string(r#"{"forceRefresh":true}"#)
+            .header("Content-Type", "application/json")
+            .header(CSRF_HEADER, &ep.csrf)
+            .send(r#"{"forceRefresh":true}"#)
         {
-            Ok(r) => match r.into_json::<serde_json::Value>() {
-                Ok(v) => {
-                    let w = windows_from_bridge(&v);
-                    if !w.is_empty() {
-                        return Ok(w);
+            Ok(mut r) => {
+                let code = r.status().as_u16();
+                if code >= 400 {
+                    last = format!("port {port}: HTTP {code}");
+                } else {
+                    match r.body_mut().read_json::<serde_json::Value>() {
+                        Ok(v) => {
+                            let w = windows_from_bridge(&v);
+                            if !w.is_empty() {
+                                return Ok(w);
+                            }
+                            last = format!("port {port}: no recognisable groups");
+                        }
+                        Err(e) => last = format!("port {port}: {e}"),
                     }
-                    last = format!("port {port}: no recognisable groups");
                 }
-                Err(e) => last = format!("port {port}: {e}"),
-            },
-            Err(ureq::Error::Status(code, _)) => last = format!("port {port}: HTTP {code}"),
+            }
             Err(e) => last = format!("port {port}: {e}"),
         }
     }
@@ -349,15 +363,23 @@ fn read_credentials() -> Option<Creds> {
 
 /// Tier name ("Personal"/"Pro"…); 401/403 → NeedsAuth
 fn load_tier(token: &str) -> Result<String, String> {
-    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(15)).build();
+    let agent = ureq::Agent::config_builder()
+        .max_redirects(5)
+        .http_status_as_error(false)
+        .timeout_global(Some(Duration::from_secs(15)))
+        .build()
+        .new_agent();
     match agent
         .post(LOAD_CODE_ASSIST)
-        .set("Authorization", &format!("Bearer {token}"))
-        .set("Content-Type", "application/json")
-        .send_string(r#"{"metadata":{"pluginType":"GEMINI"}}"#)
+        .header("Authorization", &format!("Bearer {token}"))
+        .header("Content-Type", "application/json")
+        .send(r#"{"metadata":{"pluginType":"GEMINI"}}"#)
     {
-        Ok(r) => {
-            let v: serde_json::Value = r.into_json().map_err(|e| e.to_string())?;
+        Ok(mut r) => {
+            let code = r.status().as_u16();
+            if code == 401 || code == 403 { return Err("needsAuth".into()); }
+            if code >= 400 { return Err(format!("HTTP {code}")); }
+            let v: serde_json::Value = r.body_mut().read_json().map_err(|e| e.to_string())?;
             let tier = v
                 .get("currentTier")
                 .or_else(|| {
@@ -370,22 +392,26 @@ fn load_tier(token: &str) -> Result<String, String> {
                 .unwrap_or("Gemini");
             Ok(tier.to_string())
         }
-        Err(ureq::Error::Status(401, _)) | Err(ureq::Error::Status(403, _)) => Err("needsAuth".into()),
-        Err(ureq::Error::Status(code, _)) => Err(format!("HTTP {code}")),
         Err(e) => Err(e.to_string()),
     }
 }
 
 /// Direct quota for licensed accounts; a personal account gets 403 → None (not an error)
 fn direct_quota(token: &str) -> Option<Vec<LimitWindow>> {
-    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(15)).build();
-    let r = agent
+    let agent = ureq::Agent::config_builder()
+        .max_redirects(5)
+        .http_status_as_error(false)
+        .timeout_global(Some(Duration::from_secs(15)))
+        .build()
+        .new_agent();
+    let mut r = agent
         .post(QUOTA_SUMMARY)
-        .set("Authorization", &format!("Bearer {token}"))
-        .set("Content-Type", "application/json")
-        .send_string("{}")
+        .header("Authorization", &format!("Bearer {token}"))
+        .header("Content-Type", "application/json")
+        .send("{}")
         .ok()?;
-    let v: serde_json::Value = r.into_json().ok()?;
+    if r.status().as_u16() >= 400 { return None; }
+    let v: serde_json::Value = r.body_mut().read_json().ok()?;
     let mut buckets: Vec<serde_json::Value> = Vec::new();
     if let Some(groups) = v.get("quotaGroups").and_then(|g| g.as_array()) {
         for g in groups {

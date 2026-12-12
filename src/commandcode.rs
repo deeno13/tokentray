@@ -165,20 +165,28 @@ enum Failure {
 }
 
 fn get(path: &str, token: &str, query: &[(&str, &str)]) -> Result<Value, Failure> {
-    let mut request = ureq::get(&alpha_url(path))
-        .set("Authorization", &format!("Bearer {token}"))
-        .set("User-Agent", "command-code-desktop")
-        .set("x-command-code-version", "desktop")
-        .set("Accept", "application/json")
-        .timeout(Duration::from_secs(15));
+    let agent = ureq::Agent::config_builder()
+        .max_redirects(5)
+        .http_status_as_error(false)
+        .timeout_global(Some(Duration::from_secs(15)))
+        .build()
+        .new_agent();
+    let mut request = agent
+        .get(&alpha_url(path))
+        .header("Authorization", &format!("Bearer {token}"))
+        .header("User-Agent", "command-code-desktop")
+        .header("x-command-code-version", "desktop")
+        .header("Accept", "application/json");
     for (key, value) in query {
         request = request.query(key, value);
     }
     match request.call() {
-        Ok(response) => response.into_json().map_err(|_| Failure::Other),
-        Err(ureq::Error::Status(401 | 403, _)) => Err(Failure::Auth),
-        Err(ureq::Error::Status(429, _)) => Err(Failure::RateLimited),
-        Err(ureq::Error::Status(_, _)) => Err(Failure::Other),
+        Ok(mut response) => match response.status().as_u16() {
+            401 | 403 => Err(Failure::Auth),
+            429 => Err(Failure::RateLimited),
+            400..=599 => Err(Failure::Other),
+            _ => response.body_mut().read_json::<Value>().map_err(|_| Failure::Other),
+        },
         Err(_) => Err(Failure::Other),
     }
 }

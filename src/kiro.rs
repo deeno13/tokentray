@@ -181,18 +181,28 @@ pub fn parse_limits(v: &Value) -> Result<Vec<LimitWindow>, ()> {
 }
 
 fn fetch(token: &str, arn: &str, url: &str) -> Result<Value, Failure> {
-    let agent = ureq::AgentBuilder::new().redirects(0).timeout(Duration::from_secs(10)).build();
+    let agent = ureq::Agent::config_builder()
+        .max_redirects(0)
+        .http_status_as_error(false)
+        .timeout_global(Some(Duration::from_secs(10)))
+        .build()
+        .new_agent();
     let body = json!({ "profileArn": arn }).to_string();
     match agent.post(url)
-        .set("Authorization", &format!("Bearer {token}"))
-        .set("Content-Type", "application/x-amz-json-1.0")
-        .set("X-Amz-Target", "AmazonCodeWhispererService.GetUsageLimits")
-        .set("Accept", "application/json")
-        .send_string(&body) {
-        Ok(r) => r.into_json::<Value>().map_err(|_| Failure::Invalid("Kiro returned an unrecognized usage response.".into())),
-        Err(ureq::Error::Status(401 | 403, _)) => Err(Failure::Auth("Kiro rejected this CLI session. Run kiro-cli login again.")),
-        Err(ureq::Error::Status(429, _)) => Err(Failure::RateLimited(60)),
-        Err(ureq::Error::Status(code, _)) => Err(Failure::Invalid(format!("Kiro answered HTTP {code}."))),
+        .header("Authorization", &format!("Bearer {token}"))
+        .header("Content-Type", "application/x-amz-json-1.0")
+        .header("X-Amz-Target", "AmazonCodeWhispererService.GetUsageLimits")
+        .header("Accept", "application/json")
+        .send(&body) {
+        Ok(mut r) => {
+            let code = r.status().as_u16();
+            match code {
+                401 | 403 => Err(Failure::Auth("Kiro rejected this CLI session. Run kiro-cli login again.")),
+                429 => Err(Failure::RateLimited(60)),
+                400..=599 => Err(Failure::Invalid(format!("Kiro answered HTTP {code}."))),
+                _ => r.body_mut().read_json::<Value>().map_err(|_| Failure::Invalid("Kiro returned an unrecognized usage response.".into())),
+            }
+        }
         Err(_) => Err(Failure::Network),
     }
 }

@@ -63,20 +63,30 @@ fn retry_after(header: Option<&str>) -> u64 {
 }
 
 fn fetch(token: &str) -> Result<Value, Failure> {
-    let agent = ureq::AgentBuilder::new().redirects(0).timeout(Duration::from_secs(15)).build();
+    let agent = ureq::Agent::config_builder()
+        .max_redirects(0)
+        .http_status_as_error(false)
+        .timeout_global(Some(Duration::from_secs(15)))
+        .build()
+        .new_agent();
     let body = json!({"jsonrpc": "2.0", "method": "userDisplayBalanceInfo", "params": {}, "id": 1}).to_string();
     match agent.post(ENDPOINT)
-        .set("Authorization", &format!("Bearer {token}"))
-        .set("Content-Type", "application/json")
-        .set("Accept", "application/json")
-        .send_string(&body) {
-        Ok(r) => r.into_json::<Value>().map_err(|_| Failure::Invalid("Amp returned an unrecognized usage response. Try again later.")),
-        Err(ureq::Error::Status(401 | 403, _)) => Err(Failure::Auth("Amp rejected this CLI key. Run amp login in a terminal.")),
-        Err(ureq::Error::Status(429, r)) => Err(Failure::RateLimited(retry_after(r.header("retry-after")))),
-        Err(ureq::Error::Status(code, _)) => Err(Failure::Invalid(match code {
-            500..=599 => "Amp is unavailable. Try again later.",
-            _ => "Amp answered with an unexpected status.",
-        })),
+        .header("Authorization", &format!("Bearer {token}"))
+        .header("Content-Type", "application/json")
+        .header("Accept", "application/json")
+        .send(&body) {
+        Ok(mut r) => {
+            let code = r.status().as_u16();
+            match code {
+                401 | 403 => Err(Failure::Auth("Amp rejected this CLI key. Run amp login in a terminal.")),
+                429 => Err(Failure::RateLimited(retry_after(r.headers().get("retry-after").and_then(|v| v.to_str().ok())))),
+                400..=599 => Err(Failure::Invalid(match code {
+                    500..=599 => "Amp is unavailable. Try again later.",
+                    _ => "Amp answered with an unexpected status.",
+                })),
+                _ => r.body_mut().read_json::<Value>().map_err(|_| Failure::Invalid("Amp returned an unrecognized usage response. Try again later.")),
+            }
+        }
         Err(_) => Err(Failure::Network),
     }
 }

@@ -217,14 +217,25 @@ fn auth_headers(id: &str, token: &str) -> Vec<(&'static str, String)> {
 }
 fn fetch(id: &str, url: &str, token: &str) -> Result<Value, Failure> { fetch_org(id, url, token, None) }
 fn fetch_org(id: &str, url: &str, token: &str, org: Option<&str>) -> Result<Value, Failure> {
-    let agent = ureq::AgentBuilder::new().redirects(0).timeout(Duration::from_secs(15)).build();
+    let agent = ureq::Agent::config_builder()
+        .max_redirects(0)
+        .http_status_as_error(false)
+        .timeout_global(Some(Duration::from_secs(15)))
+        .build()
+        .new_agent();
     let mut request = agent.get(url);
-    for (key, value) in auth_headers(id, token) { request = request.set(key, &value); }
-    if let Some(org) = org { request = request.set("x-opencode-org-id", org); }
+    for (key, value) in auth_headers(id, token) { request = request.header(key, &value); }
+    if let Some(org) = org { request = request.header("x-opencode-org-id", org); }
     match request.call() {
-        Ok(r) => r.into_json().map_err(|_| Failure::Invalid),
-        Err(ureq::Error::Status(401 | 403, _)) => Err(Failure::Auth),
-        Err(ureq::Error::Status(429, r)) => Err(Failure::Backoff(r.header("retry-after").and_then(|s| s.parse::<u64>().ok()).unwrap_or(60).max(60))),
+        Ok(mut r) => {
+            let code = r.status().as_u16();
+            match code {
+                401 | 403 => Err(Failure::Auth),
+                429 => Err(Failure::Backoff(r.headers().get("retry-after").and_then(|v| v.to_str().ok()).and_then(|s| s.parse::<u64>().ok()).unwrap_or(60).max(60))),
+                400..=599 => Err(Failure::Network),
+                _ => r.body_mut().read_json::<Value>().map_err(|_| Failure::Invalid),
+            }
+        }
         Err(_) => Err(Failure::Network),
     }
 }
