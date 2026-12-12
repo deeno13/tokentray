@@ -16,7 +16,12 @@ yanked = "deny"
 # crate going unmaintained is worth knowing about but should not break a release
 # on a day when nothing in this repository changed.
 unmaintained = "workspace"
-ignore = []
+ignore = [
+    # chrono is flagged unmaintained, not vulnerable. TokenTray only parses
+    # RFC 3339 / ISO dates and reads the local calendar day with it; replacing
+    # it is tracked separately rather than blocking every build.
+    { id = "RUSTSEC-2026-0543", reason = "unmaintained notice only; no known vulnerability in TokenTray's date parsing use" },
+]
 
 [licenses]
 # Permissive, plus MPL-2.0. MPL-2.0 is file-level copyleft and does not affect
