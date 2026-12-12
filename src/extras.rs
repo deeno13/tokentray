@@ -10,6 +10,9 @@ const OPENCODE_KEY_USAGE: &str = "https://opencode.ai/zen/go/v1/usage";
 const OPENCODE_OAUTH_USAGE: &str = "https://opencode.ai/inference/go/v1/usage";
 pub fn now_ms() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64 }
 pub fn request_refresh() { REFRESH.fetch_add(1, Ordering::Relaxed); }
+/// Shared manual-refresh counter, so provider modules outside this file honor
+/// the same tray/Settings refresh without a second signal.
+pub fn refresh_generation() -> u64 { REFRESH.load(Ordering::Relaxed) }
 pub fn load_cache(id: &str) -> UsageSnapshot {
     let mut s: UsageSnapshot = std::fs::read(crate::config::config_path().with_file_name(format!("{id}.json"))).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     if !s.windows.is_empty() { s.status = "stale".into(); } s

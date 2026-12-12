@@ -18,6 +18,12 @@
 ### Security
 
 - The Mistral adapter sends the borrowed key only to `api.mistral.ai`, with redirects disabled.
+- Kilo coding-plan quota windows with the credit balance as a note, read from the Kilo CLI's own sign-in.
+- Apify's monthly platform spend against the account's cap, read from the `apify login` token file or `APIFY_TOKEN`. No token-paste setting.
+
+### Security
+
+- Both adapters borrow credentials read-only: no refresh, sign-in, or provider configuration edits, and no credential reaches the frontend.
 
 ## [0.1.1] - 2026-09-21
 

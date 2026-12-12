@@ -97,6 +97,8 @@ TokenTray reuses credentials from the vendor's own Windows tool. It never asks y
 | **Mistral** | Mistral Vibe / API monthly budget | `MISTRAL_API_KEY`, Mistral Vibe's own `.env`, or an existing OpenCode `mistral` key |
 
 Codex labels a window by its reported duration, so a free plan's 30-day primary is a monthly limit; Spark and Code review windows appear as extra rows when Codex reports them.
+| **Kilo** | Coding-plan quota windows, with credit balance as a note | Kilo CLI sign-in; reads `kilo/auth.json` under XDG_DATA_HOME, `%APPDATA%`, or `~/.local/share` |
+| **Apify** | This cycle's platform spend vs. the monthly cap | `apify login` token file or `APIFY_TOKEN`; no token-paste setting |
 
 Unsigned or unavailable providers remain visible with their status.
 
@@ -158,6 +160,8 @@ This is every host TokenTray can contact, and it is the complete list. There is 
 | **OpenCode** | `opencode.ai` (`/zen/go/v1/usage` for a key, `/inference/go/v1/usage` for OAuth) |
 | **GitHub Copilot** | `api.github.com` |
 | **Mistral** | `api.mistral.ai` |
+| **Kilo** | `api.kilo.ai` |
+| **Apify** | `api.apify.com` |
 
 Disabling a provider in Settings stops its checks, and so stops its requests. The Antigravity bridge is reached over loopback only; its self-signed certificate is accepted for `127.0.0.1` and nowhere else.
 
