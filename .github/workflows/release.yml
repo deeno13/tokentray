@@ -67,7 +67,8 @@ jobs:
             echo "tauri-cli checksum mismatch: expected $TAURI_CLI_SHA256, got $actual" >&2
             exit 1
           fi
-          unzip -o -q "$asset"
+          # windows-latest no longer ships unzip.
+          pwsh -NoProfile -Command "Expand-Archive -Force -Path '$asset' -DestinationPath ."
           ./cargo-tauri.exe --version
       - name: Build the installer and the portable executable
         run: ./cargo-tauri.exe build -- --locked
