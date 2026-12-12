@@ -86,14 +86,16 @@ TokenTray reuses credentials from the vendor's own Windows tool. It never asks y
 
 | Provider | Source | Requirement |
 |---|---|---|
-| **Codex** | `codex app-server` / `account/rateLimits/read` | Native Codex CLI signed in with ChatGPT |
+| **Codex** | `codex app-server` / `account/rateLimits/read`, falling back to the newest local session snapshot | Native Codex CLI signed in with ChatGPT; the fallback reads `~/.codex/sessions` read-only and is marked stale |
 | **Claude Code** | Usage endpoint | `.claude/.credentials.json`; honors `CLAUDE_CONFIG_DIR` |
 | **Cursor** | Usage summary | Signed-in editor; reads `state.vscdb` only |
 | **Antigravity** | Local bridge, quota API, or derived activity count | Installed and signed in; a derived count is not a quota percentage |
 | **GLM** | Z.ai / BigModel Coding Plan | Existing key in Claude Code, ZCode, or OpenCode |
 | **Grok** | Grok Build billing endpoint | `.grok/auth.json` with an xAI session |
-| **OpenCode** | OpenCode Go usage | `opencode-go` credential; other API keys are ignored |
+| **OpenCode** | OpenCode Go usage (`zen/go` key or `inference/go` OAuth) | An `oc_sk_` console key under auth.json `"opencode"` (preferred), an `opencode-go` key, or the 1.18+ OAuth sign-in in `opencode.db`; no Go plan shows "No OpenCode Go subscription" |
 | **GitHub Copilot** | Copilot quota endpoint | GitHub CLI sign-in or `GH_TOKEN` / `GITHUB_TOKEN` |
+
+Codex labels a window by its reported duration, so a free plan's 30-day primary is a monthly limit; Spark and Code review windows appear as extra rows when Codex reports them.
 
 Unsigned or unavailable providers remain visible with their status.
 
@@ -143,13 +145,13 @@ This is every host TokenTray can contact, and it is the complete list. There is 
 
 | Provider | Hosts contacted |
 |---|---|
-| **Codex** | none — reads a local `codex app-server` process, so TokenTray makes no network call for Codex |
+| **Codex** | none — reads a local `codex app-server` process or `~/.codex/sessions`; TokenTray makes no network call for Codex and never contacts ChatGPT's usage API |
 | **Claude Code** | `api.anthropic.com` |
 | **Cursor** | `cursor.com` |
 | **Antigravity** | `cloudcode-pa.googleapis.com`, and `127.0.0.1` for the local bridge |
 | **GLM** | `api.z.ai`, `open.bigmodel.cn` |
 | **Grok** | `cli-chat-proxy.grok.com` |
-| **OpenCode** | `opencode.ai` |
+| **OpenCode** | `opencode.ai` (`/zen/go/v1/usage` for a key, `/inference/go/v1/usage` for OAuth) |
 | **GitHub Copilot** | `api.github.com` |
 
 Disabling a provider in Settings stops its checks, and so stops its requests. The Antigravity bridge is reached over loopback only; its self-signed certificate is accepted for `127.0.0.1` and nowhere else.
