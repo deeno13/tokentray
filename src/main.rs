@@ -6,6 +6,7 @@ mod popup;
 mod codex;
 mod cursor;
 mod antigravity;
+mod agy_cli;
 mod extras;
 mod config;
 mod autostart;
