@@ -15,6 +15,7 @@
   - **Amp**: Agent/Orb usage or the Free allowance from the Amp CLI key.
 - Every signed-in Claude account is its own row: `~/.claude` (or `CLAUDE_CONFIG_DIR`) and each `~/.claude-<slug>` folder holding a sign-in. Credentials, cached readings, the five-minute request floor and 429 backoff are kept per account. The default account keeps the `claude` settings id and its cache.
 - Antigravity reads the official `agy` CLI's `/usage` print first when installed, showing Gemini 5-hour/weekly and Claude/GPT 5-hour/weekly/Argon as separate windows. The local bridge, Google quota API and derived activity count remain as fallbacks.
+- A provider's first reading sets its default: on when a sign-in is found, off when none is. Providers from earlier versions keep their current setting.
 - Codex falls back to the newest local session snapshot when `codex app-server` is unavailable, marked stale with the snapshot's own timestamp. Spark and Code review windows appear when reported, and a free plan's 30-day primary window is labelled monthly.
 - OpenCode prefers an `oc_sk_` console key under auth.json `"opencode"`, supports the OpenCode 1.18+ OAuth sign-in in `opencode.db`, and shows the monthly window. A sign-in without a Go plan reports "No OpenCode Go subscription".
 

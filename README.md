@@ -104,7 +104,7 @@ TokenTray reuses credentials from the vendor's own Windows tool. It never asks y
 | **Kiro** | kiro-cli session, monthly credits | kiro-cli session under `%APPDATA%\kiro-cli` (or `%LOCALAPPDATA%`, `~/.kiro`); honors `KIRO_DATA_DIR` |
 | **Amp** | Amp `userDisplayBalanceInfo` | Amp CLI key in `~/.local/share/amp/secrets.json` (or `%LOCALAPPDATA%\amp`); only the ampcode.com key |
 
-Unsigned or unavailable providers remain visible with their status.
+A provider starts on when its first reading finds a sign-in and off when none is found; turn it on in Settings once you sign in. Providers you have already set stay as they are, and unavailable ones remain visible with their status.
 
 Codex labels a window by its reported duration, so a free plan's 30-day primary is a monthly limit; Spark and Code review windows appear as extra rows when Codex reports them.
 

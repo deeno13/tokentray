@@ -19,6 +19,19 @@ export const PROVIDERS = [
 export function percent(w) { return w && w.detail == null && w.count == null && Number.isFinite(w.used) && w.used >= 0 ? Math.round(w.used * 100) : null; }
 // Activity counts can run to millions; the ring has room for about five characters.
 export function countText(n, compact=false) { return '~'+(compact ? new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(n) : n.toLocaleString('en')); }
+// A provider's first reading decides its default: on when a sign-in is found, off when
+// none is. Providers already decided, and readings that prove nothing yet, are left alone.
+export function firstReadingPatch(settings, snapshots) {
+  const seen=new Set(settings.seen??[]), disabled=new Set(settings.disabled??[]);let changed=false;
+  for(const {id} of PROVIDERS){
+    const status=snapshots[id]?.status;
+    if(seen.has(id))continue;
+    if(['needsAuth','absent'].includes(status))disabled.add(id);
+    else if(!['ok','stale','derived','unavailable'].includes(status))continue;
+    seen.add(id);changed=true;
+  }
+  return changed?{seen:[...seen],disabled:[...disabled]}:null;
+}
 export function resetText(at, now=Date.now()) {
   if (!Number.isFinite(at) || at <= 0) return 'Reset unavailable';
   if (at <= now) return 'awaiting refresh';
