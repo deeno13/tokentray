@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Codex falls back to the newest local session snapshot when `codex app-server` is unavailable, marked stale with the snapshot's own timestamp.
+- Codex shows Spark and Code review windows when reported, and labels a free plan's 30-day primary window as monthly.
+- OpenCode reads an `oc_sk_` console key under auth.json `"opencode"` in preference to a leftover `opencode-go` key, and supports the OpenCode 1.18+ OAuth sign-in in `opencode.db` (read-only, WAL-aware) against `inference/go/v1/usage`.
+- OpenCode shows its monthly window; a sign-in without a Go plan reports "No OpenCode Go subscription" instead of a ring.
+
+### Changed
+
+- Credentials remain read-only throughout; TokenTray makes no Codex HTTP request and refreshes no provider sign-in.
+
 ## [0.1.1] - 2026-09-21
 
 ### Fixed

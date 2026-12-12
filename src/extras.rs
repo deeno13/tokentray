@@ -6,6 +6,8 @@ use std::{collections::BTreeMap, path::{Path, PathBuf}, time::{Duration, SystemT
 use tauri::{AppHandle, Emitter, Manager};
 static REFRESH: AtomicU64 = AtomicU64::new(0);
 const IDS: [&str; 4] = ["glm", "grok", "opencode", "copilot"];
+const OPENCODE_KEY_USAGE: &str = "https://opencode.ai/zen/go/v1/usage";
+const OPENCODE_OAUTH_USAGE: &str = "https://opencode.ai/inference/go/v1/usage";
 pub fn now_ms() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64 }
 pub fn request_refresh() { REFRESH.fetch_add(1, Ordering::Relaxed); }
 pub fn load_cache(id: &str) -> UsageSnapshot {
@@ -28,6 +30,116 @@ fn opencode_auth(home: &Path) -> Option<Value> {
     if let Some(p) = dirs::config_dir() { paths.push(p.join("opencode/auth.json")); }
     paths.into_iter().find_map(|p| json_file(&p))
 }
+
+// OpenCode's own sign-in is borrowed read-only. The credential kind decides the
+// endpoint: an OAuth token goes to inference/go, a Go key to zen/go.
+#[derive(Debug, Clone)]
+struct OpencodeCredential {
+    token: String,
+    oauth: bool,
+    org: Option<String>,
+    expires: Option<u64>,
+}
+
+fn opencode_value(v: &Value) -> Option<OpencodeCredential> {
+    if v.get("type").and_then(Value::as_str) == Some("oauth") {
+        let token = secret(&v["access"])?;
+        let org = v["metadata"]["orgID"].as_str().map(str::to_owned);
+        // auth.json writes a number, opencode.db a numeric string.
+        let expires = v["expires"].as_u64().or_else(|| v["expires"].as_str().and_then(|s| s.parse().ok()));
+        return Some(OpencodeCredential { token, oauth: true, org, expires });
+    }
+    secret(v).map(|token| OpencodeCredential { token, oauth: false, org: None, expires: None })
+}
+
+fn opencode_dirs(home: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    if let Some(x) = std::env::var_os("XDG_DATA_HOME").filter(|x| !x.is_empty()) { out.push(PathBuf::from(x).join("opencode")); }
+    out.push(home.join(".local/share/opencode"));
+    if let Some(p) = dirs::config_dir() { let p = p.join("opencode"); if !out.contains(&p) { out.push(p); } }
+    out
+}
+
+/// mode=ro first so a token just rotated into the WAL is visible; immutable=1
+/// only as a fallback. Never create or migrate OpenCode's database.
+fn opencode_open_ro(path: &Path) -> Option<rusqlite::Connection> {
+    use rusqlite::OpenFlags;
+    if !path.is_file() { return None; }
+    let works = |c: &rusqlite::Connection| c.prepare("SELECT 1 FROM credential LIMIT 1").and_then(|mut s| s.query([]).map(|_| ())).is_ok();
+    if let Ok(c) = rusqlite::Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX) {
+        if works(&c) { return Some(c); }
+    }
+    let mut uri = String::from("file:///");
+    uri.push_str(&path.to_string_lossy().replace('\\', "/").trim_start_matches('/').replace('#', "%23").replace('?', "%3F"));
+    uri.push_str("?immutable=1");
+    rusqlite::Connection::open_with_flags(&uri, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI | OpenFlags::SQLITE_OPEN_NO_MUTEX).ok().filter(works)
+}
+
+/// Active OpenCode rows, newest first. Another integration's row belongs to that
+/// vendor and must not be claimed as OpenCode Go usage.
+fn opencode_db_rows(conn: &rusqlite::Connection) -> Option<Vec<(String, String)>> {
+    conn.prepare("SELECT integration_id, value FROM credential \
+         WHERE integration_id IN ('opencode-go', 'opencode') AND COALESCE(active, 1) != 0 \
+         ORDER BY time_updated DESC")
+        .and_then(|mut s| {
+            s.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
+                .map(|it| it.flatten().collect())
+        }).ok()
+}
+
+fn opencode_row(rows: &[(String, String)], id: &str) -> Option<OpencodeCredential> {
+    rows.iter().filter(|(name, _)| name == id).find_map(|(_, value)| {
+        serde_json::from_str::<Value>(value).ok().and_then(|v| opencode_value(&v))
+    })
+}
+
+fn opencode_console(rows: &[(String, String)], id: &str) -> Option<OpencodeCredential> {
+    opencode_row(rows, id).filter(|c| !c.oauth && c.token.starts_with("oc_sk_"))
+}
+
+fn opencode_credential_from(dirs: &[PathBuf]) -> Option<OpencodeCredential> {
+    let found: Vec<(Option<Value>, Vec<(String, String)>)> = dirs.iter().map(|d| {
+        (json_file(&d.join("auth.json")),
+         opencode_open_ro(&d.join("opencode.db")).and_then(|conn| opencode_db_rows(&conn)).unwrap_or_default())
+    }).collect();
+    // A console key wins wherever it lives: a leftover opencode-go sk- key is
+    // expired and signing in again does not renew it.
+    for (_, rows) in &found {
+        if let Some(c) = opencode_console(rows, "opencode").or_else(|| opencode_console(rows, "opencode-go")) { return Some(c); }
+    }
+    for (auth, _) in &found {
+        for id in ["opencode", "opencode-go"] {
+            if let Some(c) = auth.as_ref().and_then(|v| v.get(id)).and_then(|v| opencode_value(v))
+                .filter(|c| !c.oauth && c.token.starts_with("oc_sk_")) { return Some(c); }
+        }
+    }
+    // Without a console key, keep the pre-1.18 order: file Go key, database,
+    // then the file's OAuth entry (which OpenCode stops updating after 1.18).
+    for (auth, _) in &found {
+        if let Some(c) = auth.as_ref().and_then(|v| v.get("opencode-go")).and_then(|v| opencode_value(v)) { return Some(c); }
+    }
+    for (_, rows) in &found {
+        if let Some(c) = opencode_row(rows, "opencode-go").or_else(|| opencode_row(rows, "opencode")) { return Some(c); }
+    }
+    for (auth, _) in &found {
+        if let Some(c) = auth.as_ref().and_then(|v| v.get("opencode")).and_then(|v| opencode_value(v)).filter(|c| c.oauth) { return Some(c); }
+    }
+    None
+}
+
+fn opencode_credential(home: &Path) -> Option<OpencodeCredential> { opencode_credential_from(&opencode_dirs(home)) }
+
+fn opencode_url(cred: &OpencodeCredential) -> &'static str {
+    if cred.oauth { OPENCODE_OAUTH_USAGE } else { OPENCODE_KEY_USAGE }
+}
+
+/// 401 from an unexpired OAuth sign-in cannot be told from "no Go plan" without
+/// another request to a vendor host, so report the subscription state the user
+/// can act on instead of inventing a ring.
+fn opencode_auth_failure(cred: &OpencodeCredential) -> Failure {
+    if cred.oauth && cred.expires.map_or(true, |e| e > now_ms()) { Failure::NoSubscription } else { Failure::Auth }
+}
+
 fn zai_base(url: &str) -> Option<&'static str> {
     let parsed: url::Url = url.parse().ok()?;
     let host = parsed.host_str()?;
@@ -85,7 +197,7 @@ fn gh_token() -> Option<String> {
     let output = child.wait_with_output().ok()?;
     String::from_utf8(output.stdout).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
 }
-#[derive(Debug)] enum Failure { Auth, Backoff(u64), Invalid, Network }
+#[derive(Debug)] enum Failure { Auth, NoSubscription, Backoff(u64), Invalid, Network }
 fn auth_headers(id: &str, token: &str) -> Vec<(&'static str, String)> {
     let authorization = if id == "glm" { token.to_string() } else { format!("Bearer {token}") };
     let mut headers = vec![("Authorization", authorization), ("Accept", "application/json".into()), ("User-Agent", format!("TokenTray/{}", env!("CARGO_PKG_VERSION")))];
@@ -94,10 +206,12 @@ fn auth_headers(id: &str, token: &str) -> Vec<(&'static str, String)> {
     if id == "copilot" { headers.push(("X-GitHub-Api-Version", "2022-11-28".into())); }
     headers
 }
-fn fetch(id: &str, url: &str, token: &str) -> Result<Value, Failure> {
+fn fetch(id: &str, url: &str, token: &str) -> Result<Value, Failure> { fetch_org(id, url, token, None) }
+fn fetch_org(id: &str, url: &str, token: &str, org: Option<&str>) -> Result<Value, Failure> {
     let agent = ureq::AgentBuilder::new().redirects(0).timeout(Duration::from_secs(15)).build();
     let mut request = agent.get(url);
     for (key, value) in auth_headers(id, token) { request = request.set(key, &value); }
+    if let Some(org) = org { request = request.set("x-opencode-org-id", org); }
     match request.call() {
         Ok(r) => r.into_json().map_err(|_| Failure::Invalid),
         Err(ureq::Error::Status(401 | 403, _)) => Err(Failure::Auth),
@@ -151,14 +265,23 @@ pub fn parse(id: &str, v: &Value) -> Result<Vec<LimitWindow>, String> {
 }
 fn read(app: &AppHandle, id: &str) -> Result<Vec<LimitWindow>, Failure> {
     let home = dirs::home_dir().ok_or(Failure::Auth)?;
+    let opencode_cred = if id == "opencode" { Some(opencode_credential(&home).ok_or(Failure::Auth)?) } else { None };
     let (url, token) = match id {
         "glm" => { let (token,base) = glm_credential(&home).ok_or(Failure::Auth)?; (format!("{base}/api/monitor/usage/quota/limit"),token) }
         "grok" => ("https://cli-chat-proxy.grok.com/v1/billing?format=credits".into(), json_file(&home.join(".grok/auth.json")).and_then(|v| grok_token(&v)).ok_or(Failure::Auth)?),
-        "opencode" => ("https://opencode.ai/zen/go/v1/usage".into(), opencode_auth(&home).and_then(|v| secret(&v["opencode-go"])).ok_or(Failure::Auth)?),
+        "opencode" => { let cred = opencode_cred.as_ref().unwrap(); (opencode_url(cred).into(), cred.token.clone()) }
         "copilot" => ("https://api.github.com/copilot_internal/user".into(), gh_token().ok_or(Failure::Auth)?),
         _ => return Err(Failure::Invalid),
     };
-    let v = fetch(id,&url,&token)?;
+    // A 401 from an OAuth sign-in may mean this account has no Go plan, not that
+    // it needs a new sign-in. An API key has no such distinction.
+    let v = match opencode_cred.as_ref() {
+        Some(cred) => match fetch_org(id,&url,&token,cred.org.as_deref()) {
+            Err(Failure::Auth) => return Err(opencode_auth_failure(cred)),
+            other => other?,
+        },
+        None => fetch(id,&url,&token)?,
+    };
     if id == "glm" { match v["code"].as_i64() { Some(401 | 403) => return Err(Failure::Auth), Some(429) => return Err(Failure::Backoff(60)), _ => {} } }
     let mut account=crate::account::Account::default();
     if id == "copilot" {
@@ -184,13 +307,14 @@ pub fn start(app: AppHandle) {
             let snapshot = match read(&app, id) {
                 Ok(windows) => { failures = 0; UsageSnapshot { status:"ok".into(), windows, fetched_at:now_ms(), note:String::new(), backoff_until:0 } }
                 Err(e) => {
-                    let (status,note,deadline) = match e {
-                        Failure::Auth => ("needsAuth","Sign in to the provider's CLI or editor, then refresh.",0),
-                        Failure::Invalid => ("unavailable","No metered quota reported, or the provider response has changed.",0),
-                        Failure::Network => ("error","Provider could not be reached. Check your connection.",0),
-                        Failure::Backoff(seconds) => { failures = failures.saturating_add(1); ("backoff","Provider requested a cooldown. Refresh will wait.", now_ms().saturating_add(seconds.max(60 * (1u64 << failures.min(4))).saturating_mul(1000))) }
+                    let (status,note,deadline,clear) = match e {
+                        Failure::Auth => ("needsAuth","Sign in to the provider's CLI or editor, then refresh.",0,true),
+                        // No plan means there is nothing to ring, not a stale reading.
+                        Failure::NoSubscription => ("unavailable","No OpenCode Go subscription on this account",0,true),
+                        Failure::Invalid => ("unavailable","No metered quota reported, or the provider response has changed.",0,false),
+                        Failure::Network => ("error","Provider could not be reached. Check your connection.",0,false),
+                        Failure::Backoff(seconds) => { failures = failures.saturating_add(1); ("backoff","Provider requested a cooldown. Refresh will wait.", now_ms().saturating_add(seconds.max(60 * (1u64 << failures.min(4))).saturating_mul(1000)),false) }
                     };
-                    let clear = status == "needsAuth";
                     if clear { crate::account::publish(&app,id,Default::default()); }
                     UsageSnapshot { status:if !clear && !prev.windows.is_empty() { "stale" } else { status }.into(), note:note.into(), backoff_until:deadline, windows:if clear { vec![] } else { prev.windows }, fetched_at:if clear { 0 } else { prev.fetched_at } }
                 }
@@ -239,6 +363,109 @@ pub fn start(app: AppHandle) {
     #[test] fn grok_timestamps_include_nanos_and_offsets() {
         assert!(iso(&json!("2026-09-20T22:08:20.466761100Z")).is_some());
         assert!(iso(&json!("2026-09-27T13:44:13.713276+00:00")).is_some());
+    }
+}
+
+#[cfg(test)] mod opencode_tests {
+    use super::*;
+    use serde_json::json;
+
+    struct Tmp(PathBuf);
+    impl Tmp {
+        fn new(name: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!("tokentray-oc-{name}-{}-{}", std::process::id(), now_ms()));
+            std::fs::create_dir_all(&dir).unwrap();
+            Self(dir)
+        }
+    }
+    impl Drop for Tmp { fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); } }
+
+    fn write_db(dir: &Path, rows: &[(&str, &str, Option<i64>, i64)]) {
+        let conn = rusqlite::Connection::open(dir.join("opencode.db")).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE credential (id text PRIMARY KEY, integration_id text, label text NOT NULL,
+             value text NOT NULL, connector_id text, method_id text, active integer,
+             time_created integer NOT NULL, time_updated integer NOT NULL)",
+        ).unwrap();
+        for (i, (integration, value, active, updated)) in rows.iter().enumerate() {
+            conn.execute("INSERT INTO credential VALUES (?1, ?2, 'x', ?3, NULL, NULL, ?4, 0, ?5)",
+                rusqlite::params![format!("cred_{i}"), integration, value, active, updated]).unwrap();
+        }
+    }
+
+    #[test] fn console_key_wins_over_a_leftover_go_key() {
+        let dir = Tmp::new("console");
+        std::fs::write(dir.0.join("auth.json"), r#"{"opencode-go":{"type":"api","key":"sk-stale"},"opencode":{"type":"api","key":"oc_sk_console"}}"#).unwrap();
+        let cred = opencode_credential_from(&[dir.0.clone()]).unwrap();
+        assert_eq!(cred.token, "oc_sk_console");
+        assert_eq!(opencode_url(&cred), OPENCODE_KEY_USAGE);
+
+        let dir = Tmp::new("db-stale");
+        std::fs::write(dir.0.join("auth.json"), r#"{"opencode-go":{"type":"api","key":"sk-stale"},"opencode":{"type":"api","key":"oc_sk_console"}}"#).unwrap();
+        write_db(&dir.0, &[("opencode-go", r#"{"type":"api","key":"sk-stale"}"#, Some(1), 9)]);
+        assert_eq!(opencode_credential_from(&[dir.0.clone()]).unwrap().token, "oc_sk_console");
+    }
+
+    #[test] fn oauth_sign_in_in_the_database_uses_the_inference_route() {
+        let dir = Tmp::new("oauth-db");
+        write_db(&dir.0, &[
+            ("openrouter", r#"{"type":"api","key":"sk-or"}"#, Some(1), 10),
+            ("opencode", r#"{"type":"oauth","access":"st_synthetic","expires":"1792877970039","metadata":{"orgID":"org_1"}}"#, Some(1), 3),
+        ]);
+        let cred = opencode_credential_from(&[dir.0.clone()]).unwrap();
+        assert_eq!(cred.token, "st_synthetic");
+        assert!(cred.oauth);
+        assert_eq!(cred.org.as_deref(), Some("org_1"));
+        assert_eq!(cred.expires, Some(1792877970039));
+        assert_eq!(opencode_url(&cred), OPENCODE_OAUTH_USAGE);
+        let conn = opencode_open_ro(&dir.0.join("opencode.db")).unwrap();
+        assert!(conn.execute("DROP TABLE credential", []).is_err(), "the credential database must never be writable");
+    }
+
+    #[test] fn inactive_and_other_vendor_rows_are_not_claimed() {
+        let dir = Tmp::new("rows");
+        write_db(&dir.0, &[
+            ("openrouter", r#"{"type":"api","key":"sk-or"}"#, Some(1), 9),
+            ("opencode", r#"{"type":"oauth","access":"st_inactive"}"#, Some(0), 9),
+            ("opencode", r#"{"type":"oauth","access":"st_live"}"#, Some(1), 1),
+        ]);
+        assert_eq!(opencode_credential_from(&[dir.0.clone()]).unwrap().token, "st_live");
+        let other = Tmp::new("other");
+        write_db(&other.0, &[("openrouter", r#"{"type":"api","key":"sk-or"}"#, Some(1), 9)]);
+        assert!(opencode_credential_from(&[other.0.clone()]).is_none());
+    }
+
+    #[test] fn file_go_key_and_oauth_still_resolve_without_a_console_key() {
+        let dir = Tmp::new("lone-go");
+        std::fs::write(dir.0.join("auth.json"), r#"{"opencode-go":{"type":"api","key":"sk-go"}}"#).unwrap();
+        assert_eq!(opencode_credential_from(&[dir.0.clone()]).unwrap().token, "sk-go");
+
+        let dir = Tmp::new("lone-oauth");
+        std::fs::write(dir.0.join("auth.json"), r#"{"opencode":{"type":"oauth","access":"st_abc","metadata":{"orgID":"org_1"}}}"#).unwrap();
+        let cred = opencode_credential_from(&[dir.0.clone()]).unwrap();
+        assert_eq!(cred.token, "st_abc");
+        assert_eq!(opencode_url(&cred), OPENCODE_OAUTH_USAGE);
+    }
+
+    #[test] fn a_401_without_go_plan_is_not_a_needs_auth_ring() {
+        let valid = OpencodeCredential { token: "synthetic".into(), oauth: true, org: None, expires: Some(now_ms() + 60_000) };
+        let expired = OpencodeCredential { token: "synthetic".into(), oauth: true, org: None, expires: Some(1) };
+        let key = OpencodeCredential { token: "synthetic".into(), oauth: false, org: None, expires: None };
+        assert!(matches!(opencode_auth_failure(&valid), Failure::NoSubscription));
+        assert!(matches!(opencode_auth_failure(&expired), Failure::Auth));
+        assert!(matches!(opencode_auth_failure(&key), Failure::Auth));
+    }
+
+    #[test] fn monthly_window_is_reported_alongside_rolling_and_weekly() {
+        let windows = parse("opencode", &json!({"usage":{
+            "rolling":{"percent":12.5,"resetsAt":"2026-09-06T12:31:06.611Z"},
+            "weekly":{"percent":0,"resetsAt":"2026-09-07T00:00:00Z"},
+            "monthly":{"percent":40,"resetsAt":"2026-10-03T13:09:45.611Z"}
+        }})).unwrap();
+        assert_eq!(windows.iter().map(|w| w.id.as_str()).collect::<Vec<_>>(), ["rolling","weekly","monthly"]);
+        assert_eq!(windows[2].label, "Monthly limit");
+        assert_eq!(windows[2].used, 0.40);
+        assert!(windows[2].resets_at.is_some());
     }
 }
 
