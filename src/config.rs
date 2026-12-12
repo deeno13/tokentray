@@ -1,6 +1,6 @@
 use std::{path::PathBuf, collections::BTreeSet};
 use serde::{Deserialize, Serialize};
-pub const PROVIDERS: [&str; 11] = ["codex","claude","cursor","antigravity","glm","grok","opencode","copilot","mistral","kilo","apify"];
+pub const PROVIDERS: [&str; 13] = ["codex","claude","cursor","antigravity","glm","grok","opencode","copilot","mistral","kilo","apify","commandcode","deepseek"];
 pub const RING_COLORS: [&str; 8] = ["urgency","provider","teal","blue","violet","rose","amber","green"];
 pub const LAYOUTS: [&str; 2] = ["grid","stack"];
 pub fn config_path() -> PathBuf { dirs::config_dir().unwrap_or_else(|| PathBuf::from(".")).join("TokenTray").join("config.json") }

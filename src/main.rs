@@ -11,6 +11,8 @@ mod extras;
 mod mistral;
 mod kilo;
 mod apify;
+mod commandcode;
+mod deepseek;
 mod config;
 mod autostart;
 mod webview2;
@@ -31,6 +33,8 @@ pub struct AppState {
     codex: Mutex<UsageSnapshot>,
     cursor: Mutex<UsageSnapshot>,
     antigravity: Mutex<UsageSnapshot>,
+    commandcode: Mutex<UsageSnapshot>,
+    deepseek: Mutex<UsageSnapshot>,
     extras: Mutex<BTreeMap<String, UsageSnapshot>>,
     mistral: Mutex<UsageSnapshot>,
 }
@@ -64,7 +68,7 @@ fn save_settings(state: tauri::State<AppState>, settings: config::Settings) -> R
     let newly_enabled: Vec<_> = config::PROVIDERS.into_iter().filter(|id| !current.enabled(id) && settings.enabled(id)).collect();
     *current = settings;
     drop(current);
-    for id in newly_enabled { match id { "codex" => codex::request_refresh(), "claude" => usage::request_refresh(), "cursor" => cursor::request_refresh(), "antigravity" => antigravity::request_refresh(), "mistral" => mistral::request_refresh(), _ => extras::request_refresh() } }
+    for id in newly_enabled { match id { "codex" => codex::request_refresh(), "claude" => usage::request_refresh(), "cursor" => cursor::request_refresh(), "antigravity" => antigravity::request_refresh(), "mistral" => mistral::request_refresh(), "commandcode" => commandcode::request_refresh(), "deepseek" => deepseek::request_refresh(), _ => extras::request_refresh() } }
     Ok(())
 }
 #[tauri::command]
@@ -131,6 +135,8 @@ fn get_all(state: tauri::State<AppState>) -> BTreeMap<String, UsageSnapshot> {
     out.insert("cursor".into(), state.cursor.lock().unwrap().clone());
     out.insert("antigravity".into(), state.antigravity.lock().unwrap().clone());
     out.insert("mistral".into(), state.mistral.lock().unwrap().clone());
+    out.insert("commandcode".into(), state.commandcode.lock().unwrap().clone());
+    out.insert("deepseek".into(), state.deepseek.lock().unwrap().clone());
     out
 }
 
@@ -141,6 +147,8 @@ fn refresh_usage() {
     cursor::request_refresh();
     antigravity::request_refresh();
     mistral::request_refresh();
+    commandcode::request_refresh();
+    deepseek::request_refresh();
     extras::request_refresh();
 }
 
@@ -267,6 +275,7 @@ fn main() {
             popup_monitor: Mutex::new(None),
             usage: Mutex::new(usage::load_persisted()), codex: Mutex::new(codex::load_persisted()),
             cursor: Mutex::new(cursor::load_persisted()), antigravity: Mutex::new(antigravity::load_persisted()),
+            commandcode: Mutex::new(commandcode::load_persisted()), deepseek: Mutex::new(deepseek::load_persisted()),
             extras: Mutex::new(extras::load_persisted()),
             mistral: Mutex::new(mistral::load_persisted()),
         })
@@ -348,6 +357,7 @@ fn main() {
                 }).build(app)?;
             usage::start(app.handle().clone()); codex::start(app.handle().clone());
             cursor::start(app.handle().clone()); antigravity::start(app.handle().clone());
+            commandcode::start(app.handle().clone()); deepseek::start(app.handle().clone());
             extras::start(app.handle().clone());
             mistral::start(app.handle().clone());
             kilo::start(app.handle().clone());

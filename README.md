@@ -99,6 +99,8 @@ TokenTray reuses credentials from the vendor's own Windows tool. It never asks y
 Codex labels a window by its reported duration, so a free plan's 30-day primary is a monthly limit; Spark and Code review windows appear as extra rows when Codex reports them.
 | **Kilo** | Coding-plan quota windows, with credit balance as a note | Kilo CLI sign-in; reads `kilo/auth.json` under XDG_DATA_HOME, `%APPDATA%`, or `~/.local/share` |
 | **Apify** | This cycle's platform spend vs. the monthly cap | `apify login` token file or `APIFY_TOKEN`; no token-paste setting |
+| **Command Code** | Desktop app `/alpha` billing endpoints | `.commandcode/auth.json` key or `COMMAND_CODE_API_KEY`; monthly spend plus 5-hour and weekly limits |
+| **DeepSeek Harness** | Official balance plus local transcripts | `~/.dsh/.credentials.yaml` key or `DEEPSEEK_API_KEY`; the credit ring is a derived estimate, and activity is shown instead of a percentage when no balance is readable |
 
 Unsigned or unavailable providers remain visible with their status.
 
@@ -162,6 +164,8 @@ This is every host TokenTray can contact, and it is the complete list. There is 
 | **Mistral** | `api.mistral.ai` |
 | **Kilo** | `api.kilo.ai` |
 | **Apify** | `api.apify.com` |
+| **Command Code** | `api.commandcode.ai` |
+| **DeepSeek Harness** | `api.deepseek.com` |
 
 Disabling a provider in Settings stops its checks, and so stops its requests. The Antigravity bridge is reached over loopback only; its self-signed certificate is accepted for `127.0.0.1` and nowhere else.
 
@@ -214,6 +218,8 @@ Windows CI runs the tests, a `cargo-deny` dependency audit, and the locked relea
 - **Missing tray icon:** open the `^` overflow and drag TokenTray into the notification area.
 - **Provider unavailable:** sign in with the vendor's Windows tool. WSL-only sign-ins and multiple accounts are not supported.
 - **Antigravity shows a count:** this is a derived activity count, not a quota percentage. A CLI reading is only shown when the installed `agy` CLI can print its signed-in quota.
+- **Antigravity shows a count:** this is a derived activity count, not a quota percentage.
+- **DeepSeek shows activity instead of a percentage:** the balance could not be read; TokenTray does not invent a credit percentage.
 - **Startup stopped working:** disable and re-enable it after moving the executable.
 - **Opaque popup:** Acrylic may be disabled or unavailable because of Windows accessibility settings.
 
