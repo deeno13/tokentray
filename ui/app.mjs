@@ -147,7 +147,7 @@ function renderDetail(now) {
   if(['needsAuth','absent'].includes(r.s?.status))body.append(node('p','guidance',provider.help));
   for(const w of r.windows) {
     const row=node('div','window'), line=node('div','window-heading'), p=percent(w);
-    const amount=node('strong','',w.count!=null?`~${w.count}`:p==null?'—':`${p}%`);
+    const amount=node('strong','',w.detail??(w.count!=null?`~${w.count}`:p==null?'—':`${p}%`));
     paint(amount,ringHex(settings.ring_color,p,dark()));
     line.append(node('span','',w.label),amount);row.append(line);
     if(p!=null) {
@@ -156,7 +156,7 @@ function renderDetail(now) {
       paint(progress,ringHex(settings.ring_color,p,dark()));row.append(progress);
     }
     const when=Number.isFinite(w.resets_at)&&w.resets_at>0?new Date(w.resets_at):null;
-    const reset=node('span','reset',w.count!=null?'Activity only':resetText(w.resets_at,now)+(when?' · '+when.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):''));
+    const reset=node('span','reset',w.detail?'':w.count!=null?'Activity only':resetText(w.resets_at,now)+(when?' · '+when.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):''));
     if(when)reset.title=when.toLocaleString();row.append(reset);body.append(row);
   }
   const note=cooldownText(r.s,now)??r.s?.note;

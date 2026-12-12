@@ -13,6 +13,12 @@ pub fn request_refresh() { REFRESH.fetch_add(1, Ordering::Relaxed); }
 /// Shared manual-refresh counter, so provider modules outside this file honor
 /// the same tray/Settings refresh without a second signal.
 pub fn refresh_generation() -> u64 { REFRESH.load(Ordering::Relaxed) }
+/// Shared refresh counter so an adapter can join the generic pollers' manual refresh.
+pub fn generation() -> u64 { REFRESH.load(Ordering::Relaxed) }
+/// 60 s × 2^n capped at 15 min; a server hint only raises the wait.
+pub fn backoff_secs(consecutive: u32, retry_after: u64) -> u64 {
+    (60u64.saturating_mul(1u64 << consecutive.min(4))).clamp(60, 900).max(retry_after)
+}
 pub fn load_cache(id: &str) -> UsageSnapshot {
     let mut s: UsageSnapshot = std::fs::read(crate::config::config_path().with_file_name(format!("{id}.json"))).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     if !s.windows.is_empty() { s.status = "stale".into(); } s

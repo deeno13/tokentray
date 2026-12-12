@@ -31,6 +31,12 @@
 ### Dependencies
 
 - `ruzstd` for decoding the Harness's zstd session transcripts.
+- Read-only adapters for Kimi Code, Kiro and Amp, ported from CodeNotch's MIT Swift providers. Kimi reads the Kimi Code CLI session for its 5-hour and weekly/monthly quotas; Kiro reads the kiro-cli SQLite session for monthly credits; Amp reads the Amp CLI key for Agent/Orb usage or the Free allowance.
+- Provider and network-host rows for the three new adapters.
+
+### Security
+
+- Expired Kimi or Kiro access tokens are reported as needing sign-in; no token is refreshed and no CLI agent turn is started.
 
 ## [0.1.1] - 2026-09-21
 

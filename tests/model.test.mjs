@@ -2,6 +2,8 @@ import {test} from 'node:test';import assert from 'node:assert/strict';
 import {percent,resetText,statusText,visibleWindows,PROVIDERS} from '../ui/model.mjs';
 test('all providers are distinct',()=>{assert.equal(new Set(PROVIDERS.map(p=>p.id)).size,PROVIDERS.length)});
 test('unknown quota differs from reported zero and activity count',()=>{assert.equal(percent({}),null);assert.equal(percent({used:0}),0);assert.equal(percent({used:0,count:12}),null);assert.equal(percent({used:1.2}),120)});
+test('all eleven requested providers are distinct',()=>{assert.equal(PROVIDERS.length,11);assert.equal(new Set(PROVIDERS.map(p=>p.id)).size,11)});
+test('unknown quota differs from reported zero, activity count and text rows',()=>{assert.equal(percent({}),null);assert.equal(percent({used:0}),0);assert.equal(percent({used:0,count:12}),null);assert.equal(percent({used:0,detail:'About 25 days'}),null);assert.equal(percent({used:1.2}),120)});
 test('reset countdown never silently invents a reset',()=>{assert.match(resetText(null,1),/unavailable/);assert.match(resetText(1,2),/awaiting refresh/);assert.equal(resetText(3600001,1),'Resets in 1h')});
 test('old successful readings become visibly stale',()=>assert.equal(statusText({status:'ok',fetched_at:1},400000),'Stale'));
 test('signed-out accounts never display prior account readings',()=>assert.deepEqual(visibleWindows({status:'needsAuth',windows:[{used:.2}]}),[]));

@@ -13,6 +13,9 @@ mod kilo;
 mod apify;
 mod commandcode;
 mod deepseek;
+mod kimi;
+mod kiro;
+mod amp;
 mod config;
 mod autostart;
 mod webview2;
@@ -362,6 +365,9 @@ fn main() {
             mistral::start(app.handle().clone());
             kilo::start(app.handle().clone());
             apify::start(app.handle().clone());
+            kimi::start(app.handle().clone());
+            kiro::start(app.handle().clone());
+            amp::start(app.handle().clone());
             // Automation tools often exclude tray/tool windows from their inventory.
             // This explicit developer mode exposes the same flyout for inspection.
             let inspect = std::env::args().any(|arg| arg == "--inspect");
