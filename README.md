@@ -87,8 +87,6 @@ TokenTray reuses credentials from the vendor's own Windows tool. It never asks y
 | Provider | Source | Requirement |
 |---|---|---|
 | **Codex** | `codex app-server` / `account/rateLimits/read`, falling back to the newest local session snapshot | Native Codex CLI signed in with ChatGPT; the fallback reads `~/.codex/sessions` read-only and is marked stale |
-| **Claude Code** | Usage endpoint | `.claude/.credentials.json`; honors `CLAUDE_CONFIG_DIR` |
-| **Codex** | `codex app-server` / `account/rateLimits/read` | Native Codex CLI signed in with ChatGPT |
 | **Claude Code** | Usage endpoint | `.claude/.credentials.json`; honors `CLAUDE_CONFIG_DIR`; every signed-in `~/.claude-<slug>` account gets its own row |
 | **Cursor** | Usage summary | Signed-in editor; reads `state.vscdb` only |
 | **Antigravity** | Official `agy` CLI `/usage` print when installed; otherwise local bridge, quota API, or derived activity count | Installed and signed in; a derived count is not a quota percentage |
@@ -98,7 +96,6 @@ TokenTray reuses credentials from the vendor's own Windows tool. It never asks y
 | **GitHub Copilot** | Copilot quota endpoint | GitHub CLI sign-in or `GH_TOKEN` / `GITHUB_TOKEN` |
 | **Mistral** | Mistral Vibe / API monthly budget | `MISTRAL_API_KEY`, Mistral Vibe's own `.env`, or an existing OpenCode `mistral` key |
 
-Codex labels a window by its reported duration, so a free plan's 30-day primary is a monthly limit; Spark and Code review windows appear as extra rows when Codex reports them.
 | **Kilo** | Coding-plan quota windows, with credit balance as a note | Kilo CLI sign-in; reads `kilo/auth.json` under XDG_DATA_HOME, `%APPDATA%`, or `~/.local/share` |
 | **Apify** | This cycle's platform spend vs. the monthly cap | `apify login` token file or `APIFY_TOKEN`; no token-paste setting |
 | **Command Code** | Desktop app `/alpha` billing endpoints | `.commandcode/auth.json` key or `COMMAND_CODE_API_KEY`; monthly spend plus 5-hour and weekly limits |
@@ -109,8 +106,10 @@ Codex labels a window by its reported duration, so a free plan's 30-day primary 
 
 Unsigned or unavailable providers remain visible with their status.
 
+Codex labels a window by its reported duration, so a free plan's 30-day primary is a monthly limit; Spark and Code review windows appear as extra rows when Codex reports them.
+
 With the official Antigravity CLI installed (`%LOCALAPPDATA%\agy\bin\agy.exe` or on `PATH`), TokenTray reads its read-only `/usage` print first, at most once every five minutes, and shows each reported quota row separately: Gemini 5-hour and weekly, Claude/GPT 5-hour and weekly, and Argon. It does not combine them into a total. If `agy` is absent or fails, the local bridge, Google quota API, and derived activity count remain as fallbacks. Restart TokenTray after installing or removing `agy`.
-Qoder needs a one-time local setup: copy `sidecars/qoder-usage.cjs` to `%APPDATA%\TokenTray\qoder-sdk\qoder-usage.cjs` and run `npm install @qoder-ai/qoder-agent-sdk` in that folder. TokenTray never installs packages, starts a sign-in, or writes or refreshes a credential. Set `TOKENTRAY_QODER_SIDECAR` or `TOKENTRAY_QODER_NODE` if the script or Node.js is elsewhere.
+
 ### Claude accounts
 
 TokenTray lists every Claude account Claude Code has signed in to on this PC: `~/.claude` (or `CLAUDE_CONFIG_DIR`) and each `~/.claude-<slug>` folder holding a sign-in. Each account is its own provider row, named from its sign-in (Claude Gmail, Claude Acme), from its folder until it has one (Claude (work)), and plain Claude when it is the only account. A folder Claude Code has not signed in to is not an account.
