@@ -138,21 +138,31 @@ enum FetchError {
 }
 
 fn get_json(path: &str, token: &str) -> Result<Value, FetchError> {
-    let agent = ureq::AgentBuilder::new().redirects(0).timeout(Duration::from_secs(15)).build();
+    let agent = ureq::Agent::config_builder()
+        .max_redirects(0)
+        .http_status_as_error(false)
+        .timeout_global(Some(Duration::from_secs(15)))
+        .build()
+        .new_agent();
     let response = agent
         .get(&format!("{API}{path}"))
-        .set("Authorization", &format!("Bearer {token}"))
-        .set("Accept", "application/json")
-        .set("User-Agent", &format!("TokenTray/{}", env!("CARGO_PKG_VERSION")))
+        .header("Authorization", &format!("Bearer {token}"))
+        .header("Accept", "application/json")
+        .header("User-Agent", &format!("TokenTray/{}", env!("CARGO_PKG_VERSION")))
         .call();
     match response {
-        Ok(r) => r.into_json().map_err(|e| FetchError::Other(format!("invalid JSON: {e}"))),
-        Err(ureq::Error::Status(401 | 403, _)) => Err(FetchError::Auth),
-        Err(ureq::Error::Status(429, r)) => {
-            let secs = r.header("retry-after").and_then(|s| s.trim().parse::<u64>().ok());
-            Err(FetchError::RateLimited(secs))
+        Ok(mut r) => {
+            let code = r.status().as_u16();
+            match code {
+                401 | 403 => Err(FetchError::Auth),
+                429 => {
+                    let secs = r.headers().get("retry-after").and_then(|v| v.to_str().ok()).and_then(|s| s.trim().parse::<u64>().ok());
+                    Err(FetchError::RateLimited(secs))
+                }
+                400..=599 => Err(FetchError::Other(format!("HTTP {code}"))),
+                _ => r.body_mut().read_json::<Value>().map_err(|e| FetchError::Other(format!("invalid JSON: {e}"))),
+            }
         }
-        Err(ureq::Error::Status(code, _)) => Err(FetchError::Other(format!("HTTP {code}"))),
         Err(err) => Err(FetchError::Other(err.to_string())),
     }
 }

@@ -251,29 +251,41 @@ enum FetchErr {
 }
 
 fn fetch_once(token: &str) -> Result<Vec<LimitWindow>, FetchErr> {
-    let resp = ureq::get(ENDPOINT)
-        .set("Authorization", &format!("Bearer {token}"))
-        .set("anthropic-beta", "oauth-2025-04-20")
-        .timeout(Duration::from_secs(15))
+    let agent = ureq::Agent::config_builder()
+        .max_redirects(5)
+        .http_status_as_error(false)
+        .timeout_global(Some(Duration::from_secs(15)))
+        .build()
+        .new_agent();
+    let resp = agent
+        .get(ENDPOINT)
+        .header("Authorization", &format!("Bearer {token}"))
+        .header("anthropic-beta", "oauth-2025-04-20")
         .call();
     match resp {
-        Ok(r) => {
-            let v: serde_json::Value = r
-                .into_json()
-                .map_err(|e| FetchErr::Other(format!("parse: {e}")))?;
-            Ok(parse_response(&v))
+        Ok(mut r) => {
+            let code = r.status().as_u16();
+            match code {
+                401 | 403 => Err(FetchErr::NeedsAuth),
+                429 => {
+                    let ra = r
+                        .headers()
+                        .get("retry-after")
+                        .and_then(|v| v.to_str().ok())
+                        .and_then(|s| s.parse::<u64>().ok())
+                        .unwrap_or(0);
+                    Err(FetchErr::RateLimited(ra))
+                }
+                400..=599 => Err(FetchErr::Other(format!("HTTP {code}"))),
+                _ => {
+                    let v: serde_json::Value = r
+                        .body_mut()
+                        .read_json()
+                        .map_err(|e| FetchErr::Other(format!("parse: {e}")))?;
+                    Ok(parse_response(&v))
+                }
+            }
         }
-        Err(ureq::Error::Status(401, _)) | Err(ureq::Error::Status(403, _)) => {
-            Err(FetchErr::NeedsAuth)
-        }
-        Err(ureq::Error::Status(429, r)) => {
-            let ra = r
-                .header("retry-after")
-                .and_then(|s| s.parse::<u64>().ok())
-                .unwrap_or(0);
-            Err(FetchErr::RateLimited(ra))
-        }
-        Err(ureq::Error::Status(code, _)) => Err(FetchErr::Other(format!("HTTP {code}"))),
         Err(e) => Err(FetchErr::Other(format!("{e}"))),
     }
 }

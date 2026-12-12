@@ -56,17 +56,27 @@ fn credentials(path: &Path) -> Result<String, Failure> {
 }
 
 fn fetch(token: &str) -> Result<Value, Failure> {
-    let agent = ureq::AgentBuilder::new().redirects(0).timeout(Duration::from_secs(15)).build();
+    let agent = ureq::Agent::config_builder()
+        .max_redirects(0)
+        .http_status_as_error(false)
+        .timeout_global(Some(Duration::from_secs(15)))
+        .build()
+        .new_agent();
     match agent.get(ENDPOINT)
-        .set("Authorization", &format!("Bearer {token}"))
-        .set("Accept", "application/json")
+        .header("Authorization", &format!("Bearer {token}"))
+        .header("Accept", "application/json")
         .call() {
-        Ok(r) => r.into_json::<Value>().map_err(|_| Failure::Invalid("Kimi returned an unrecognized usage response.".into())),
-        Err(ureq::Error::Status(401 | 403, _)) => Err(Failure::Auth("Kimi rejected this CLI session. Run the Kimi CLI to sign in again.")),
-        // The endpoint's own answer for an account with no Kimi Code plan.
-        Err(ureq::Error::Status(404, _)) => Err(Failure::Invalid("No Kimi Code plan on this account.".into())),
-        Err(ureq::Error::Status(429, r)) => Err(Failure::RateLimited(r.header("retry-after").and_then(|s| s.parse::<u64>().ok()).unwrap_or(60).max(60))),
-        Err(ureq::Error::Status(code, _)) => Err(Failure::Invalid(format!("Kimi answered HTTP {code}."))),
+        Ok(mut r) => {
+            let code = r.status().as_u16();
+            match code {
+                401 | 403 => Err(Failure::Auth("Kimi rejected this CLI session. Run the Kimi CLI to sign in again.")),
+                // The endpoint's own answer for an account with no Kimi Code plan.
+                404 => Err(Failure::Invalid("No Kimi Code plan on this account.".into())),
+                429 => Err(Failure::RateLimited(r.headers().get("retry-after").and_then(|v| v.to_str().ok()).and_then(|s| s.parse::<u64>().ok()).unwrap_or(60).max(60))),
+                400..=599 => Err(Failure::Invalid(format!("Kimi answered HTTP {code}."))),
+                _ => r.body_mut().read_json::<Value>().map_err(|_| Failure::Invalid("Kimi returned an unrecognized usage response.".into())),
+            }
+        }
         Err(_) => Err(Failure::Network),
     }
 }

@@ -82,8 +82,8 @@ enum Failure {
     Network,
 }
 
-fn retry_after(response: &ureq::Response) -> u64 {
-    let Some(header) = response.header("retry-after") else { return 0 };
+fn retry_after(header: Option<&str>) -> u64 {
+    let Some(header) = header else { return 0 };
     if let Ok(seconds) = header.parse::<u64>() {
         return seconds;
     }
@@ -100,19 +100,30 @@ fn backoff_secs(consecutive: u32, retry_after: u64) -> u64 {
 }
 
 fn get(url: &str, credential: &Credential) -> Result<Value, Failure> {
-    let agent = ureq::AgentBuilder::new().redirects(0).timeout(Duration::from_secs(15)).build();
+    let agent = ureq::Agent::config_builder()
+        .max_redirects(0)
+        .http_status_as_error(false)
+        .timeout_global(Some(Duration::from_secs(15)))
+        .build()
+        .new_agent();
     let mut request = agent
         .get(url)
-        .set("Authorization", &format!("Bearer {}", credential.token))
-        .set("Accept", "application/json")
-        .set("User-Agent", &format!("TokenTray/{}", env!("CARGO_PKG_VERSION")));
+        .header("Authorization", &format!("Bearer {}", credential.token))
+        .header("Accept", "application/json")
+        .header("User-Agent", &format!("TokenTray/{}", env!("CARGO_PKG_VERSION")));
     if let Some(organization_id) = &credential.organization_id {
-        request = request.set("x-kilocode-organizationid", organization_id);
+        request = request.header("x-kilocode-organizationid", organization_id);
     }
     match request.call() {
-        Ok(response) => response.into_json().map_err(|_| Failure::Invalid),
-        Err(ureq::Error::Status(401 | 403, _)) => Err(Failure::Auth),
-        Err(ureq::Error::Status(429, response)) => Err(Failure::Backoff(retry_after(&response))),
+        Ok(mut response) => {
+            let code = response.status().as_u16();
+            match code {
+                401 | 403 => Err(Failure::Auth),
+                429 => Err(Failure::Backoff(retry_after(response.headers().get("retry-after").and_then(|v| v.to_str().ok())))),
+                400..=599 => Err(Failure::Network),
+                _ => response.body_mut().read_json::<Value>().map_err(|_| Failure::Invalid),
+            }
+        }
         Err(_) => Err(Failure::Network),
     }
 }

@@ -321,26 +321,36 @@ enum BalanceFetch {
 }
 
 fn fetch_balance(key: &str) -> BalanceFetch {
-    let agent = ureq::AgentBuilder::new()
-        .redirects(0)
-        .timeout(Duration::from_secs(15))
-        .build();
+    let agent = ureq::Agent::config_builder()
+        .max_redirects(0)
+        .http_status_as_error(false)
+        .timeout_global(Some(Duration::from_secs(15)))
+        .build()
+        .new_agent();
     match agent
         .get(BALANCE_ENDPOINT)
-        .set("Authorization", &format!("Bearer {key}"))
-        .set("Accept", "application/json")
+        .header("Authorization", &format!("Bearer {key}"))
+        .header("Accept", "application/json")
         .call()
     {
-        Ok(response) => match response.into_json::<Value>() {
-            Ok(v) => BalanceFetch::Found(parse_balance_json(&v)),
-            Err(_) => BalanceFetch::Found(None),
-        },
-        Err(ureq::Error::Status(429, response)) => BalanceFetch::RateLimited(
-            response
-                .header("retry-after")
-                .and_then(|s| s.parse::<u64>().ok())
-                .unwrap_or(60),
-        ),
+        Ok(mut response) => {
+            let code = response.status().as_u16();
+            if code == 429 {
+                return BalanceFetch::RateLimited(
+                    response
+                        .headers()
+                        .get("retry-after")
+                        .and_then(|v| v.to_str().ok())
+                        .and_then(|s| s.parse::<u64>().ok())
+                        .unwrap_or(60),
+                );
+            }
+            if code >= 400 { return BalanceFetch::Found(None); }
+            match response.body_mut().read_json::<Value>() {
+                Ok(v) => BalanceFetch::Found(parse_balance_json(&v)),
+                Err(_) => BalanceFetch::Found(None),
+            }
+        }
         Err(_) => BalanceFetch::Found(None),
     }
 }
