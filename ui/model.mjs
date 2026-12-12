@@ -12,8 +12,11 @@ export const PROVIDERS = [
   {id:'apify',name:'Apify',mark:'AP',source:'Apify limits endpoint',help:'Run apify login or export APIFY_TOKEN. TokenTray never asks you to paste a token.'},
   {id:'commandcode',name:'Command Code',mark:'CC',source:'Command Code billing',help:'Sign in with the Command Code desktop app. TokenTray reads its saved key only.'},
   {id:'deepseek',name:'DeepSeek Harness',mark:'DS',source:'DeepSeek balance / local sessions',help:'Install and sign in with the DeepSeek Harness (~/.dsh). TokenTray reads its balance and local transcripts only.'},
+  {id:'kimi',name:'Kimi',mark:'KI',source:'Kimi Code /usages',help:'Sign in with the Kimi Code CLI. TokenTray reads the session already on this PC.'},
+  {id:'kiro',name:'Kiro',mark:'KR',source:'kiro-cli session / GetUsageLimits',help:'Sign in with kiro-cli. TokenTray reads monthly credits from its session.'},
+  {id:'amp',name:'Amp',mark:'AM',source:'Amp balance endpoint',help:'Run amp login in a terminal. TokenTray reads the Amp CLI key already on this PC.'},
 ];
-export function percent(w) { return w && w.count == null && Number.isFinite(w.used) && w.used >= 0 ? Math.round(w.used * 100) : null; }
+export function percent(w) { return w && w.detail == null && w.count == null && Number.isFinite(w.used) && w.used >= 0 ? Math.round(w.used * 100) : null; }
 export function resetText(at, now=Date.now()) {
   if (!Number.isFinite(at) || at <= 0) return 'Reset unavailable';
   if (at <= now) return 'awaiting refresh';
@@ -130,7 +133,7 @@ export function ringHex(id, p, dark) {
   if (mode === 'accent') return accentHex(id, dark);
   return toneHex(p, dark);
 }
-const PROVIDER_ACCENTS={light:['#006d77','#a95735','#585b83','#446dc0','#966900','#697180','#656c59','#7957aa','#b23a48','#8a4b7a','#3d7a5a'],dark:['#6edbd5','#e5a084','#bbb9ef','#98b4ed','#d6bd7f','#d4d8e3','#b4c3a2','#c4a5f0','#f19c99','#e2a8d0','#8fd4b0']};
+const PROVIDER_ACCENTS={light:['#006d77','#a95735','#585b83','#446dc0','#966900','#697180','#656c59','#7957aa','#b23a48','#8a4b7a','#3d7a5a','#a03a5b','#3f6f4f','#9a6b1f'],dark:['#6edbd5','#e5a084','#bbb9ef','#98b4ed','#d6bd7f','#d4d8e3','#b4c3a2','#c4a5f0','#f19c99','#e2a8d0','#8fd4b0','#e79ab7','#8fd0a8','#e8bc73']};
 export function providerSwatch(dark) { return `conic-gradient(${(dark?PROVIDER_ACCENTS.dark:PROVIDER_ACCENTS.light).join(',')})`; }
 
 // Keep navigation and provider changes from moving the header's click targets.

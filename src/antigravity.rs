@@ -592,6 +592,7 @@ fn read_once(app: &AppHandle, rt: &mut Runtime, prev: &UsageSnapshot) -> UsageSn
         resets_at: None,
         count: Some(n as i64),
         derived: true,
+        detail: None,
     }];
     snap.note = match tier {
         Some(t) => format!("{t} · Google publishes no quota for this account"),

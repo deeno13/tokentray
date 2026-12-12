@@ -101,6 +101,9 @@ Codex labels a window by its reported duration, so a free plan's 30-day primary 
 | **Apify** | This cycle's platform spend vs. the monthly cap | `apify login` token file or `APIFY_TOKEN`; no token-paste setting |
 | **Command Code** | Desktop app `/alpha` billing endpoints | `.commandcode/auth.json` key or `COMMAND_CODE_API_KEY`; monthly spend plus 5-hour and weekly limits |
 | **DeepSeek Harness** | Official balance plus local transcripts | `~/.dsh/.credentials.yaml` key or `DEEPSEEK_API_KEY`; the credit ring is a derived estimate, and activity is shown instead of a percentage when no balance is readable |
+| **Kimi** | Kimi Code `/usages` | `.kimi-code/credentials/kimi-code.json`; honors `KIMI_CODE_HOME` |
+| **Kiro** | kiro-cli session, monthly credits | kiro-cli session under `%APPDATA%\kiro-cli` (or `%LOCALAPPDATA%`, `~/.kiro`); honors `KIRO_DATA_DIR` |
+| **Amp** | Amp `userDisplayBalanceInfo` | Amp CLI key in `~/.local/share/amp/secrets.json` (or `%LOCALAPPDATA%\amp`); only the ampcode.com key |
 
 Unsigned or unavailable providers remain visible with their status.
 
@@ -166,6 +169,9 @@ This is every host TokenTray can contact, and it is the complete list. There is 
 | **Apify** | `api.apify.com` |
 | **Command Code** | `api.commandcode.ai` |
 | **DeepSeek Harness** | `api.deepseek.com` |
+| **Kimi** | `api.kimi.com` |
+| **Kiro** | `codewhisperer.us-east-1.amazonaws.com`, `q.eu-central-1.amazonaws.com` (only for a matching profile region) |
+| **Amp** | `ampcode.com` |
 
 Disabling a provider in Settings stops its checks, and so stops its requests. The Antigravity bridge is reached over loopback only; its self-signed certificate is accepted for `127.0.0.1` and nowhere else.
 
@@ -218,6 +224,7 @@ Windows CI runs the tests, a `cargo-deny` dependency audit, and the locked relea
 - **Missing tray icon:** open the `^` overflow and drag TokenTray into the notification area.
 - **Provider unavailable:** sign in with the vendor's Windows tool. WSL-only sign-ins and multiple accounts are not supported.
 - **Antigravity shows a count:** this is a derived activity count, not a quota percentage. A CLI reading is only shown when the installed `agy` CLI can print its signed-in quota.
+- **Kimi or Kiro says sign-in needed:** their CLI access tokens expire. Run the vendor's CLI to renew it; TokenTray never refreshes tokens or edits provider sessions.
 - **Antigravity shows a count:** this is a derived activity count, not a quota percentage.
 - **DeepSeek shows activity instead of a percentage:** the balance could not be read; TokenTray does not invent a credit percentage.
 - **Startup stopped working:** disable and re-enable it after moving the executable.
