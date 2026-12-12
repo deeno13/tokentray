@@ -1,4 +1,4 @@
-import {PROVIDERS,providerList,percent,countText,resetText,shortResetText,statusText,ageText,cooldownText,visibleWindows,innerWindow,enabledProviders,POPUP_WIDTH,accountText,tileStatus,oldestRead,reportingCount,discovery,LAYOUTS,layoutId,RING_MODES,RING_ACCENTS,DEFAULT_ACCENT,RING_COLORS,ringMode,ringHex,accentHex,toneHex,providerSwatch} from './model.mjs';
+import {PROVIDERS,providerList,percent,countText,firstReadingPatch,resetText,shortResetText,statusText,ageText,cooldownText,visibleWindows,innerWindow,enabledProviders,POPUP_WIDTH,accountText,tileStatus,oldestRead,reportingCount,discovery,LAYOUTS,layoutId,RING_MODES,RING_ACCENTS,DEFAULT_ACCENT,RING_COLORS,ringMode,ringHex,accentHex,toneHex,providerSwatch} from './model.mjs';
 const native = !!window.__TAURI__;
 const invoke = (name,args) => window.__TAURI__.core.invoke(name,args);
 const $ = id => document.getElementById(id);
@@ -316,7 +316,8 @@ function renderSettings() {
     const label=node('label','setting'), input=node('input');input.type='checkbox';input.id='toggle-'+provider.id;
     input.addEventListener('change',()=>{
       const disabled=new Set(settings.disabled);if(input.checked)disabled.delete(provider.id);else disabled.add(provider.id);
-      saveSettings({disabled:[...disabled]},'Could not save settings. Try again.');
+      const seen=PROVIDERS.some(p=>p.id===provider.id)?[...new Set([...(settings.seen??[]),provider.id])]:settings.seen;
+      saveSettings({disabled:[...disabled],seen},'Could not save settings. Try again.');
     });
     const copy=node('span','setting-copy'), name=node('span','setting-name',provider.name), meta=node('span','account-details');
     meta.id='account-'+provider.id;input.setAttribute('aria-label',provider.name);input.setAttribute('aria-describedby',meta.id);
@@ -401,6 +402,12 @@ function onReading(id,payload) {
   snapshots[id]=payload;
   if(fresh&&!manualRefresh.delete(id))spinRings([id]);
   render();
+  decideNewProviders();
+}
+// Readings that arrive while settings are saving are decided on the next reading.
+function decideNewProviders() {
+  const patch=native&&!settingsBusy?firstReadingPatch(settings,snapshots):null;
+  if(patch)saveSettings(patch,'Could not save settings. Try again.');
 }
 // Claude account rows arrive at runtime; each gets the same per-provider listener.
 const listenedClaude=new Set(['claude']);
@@ -430,7 +437,7 @@ if(native){
     snapshots=await invoke('get_all');
   }catch{notice('Could not load usage or settings. Restart TokenTray to reconnect.');}
 }else{
-  try{const saved=JSON.parse(localStorage.getItem('tokentray-settings'));if(saved&&Array.isArray(saved.disabled))settings={disabled:saved.disabled,acrylic:saved.acrylic!==false,start_minimized:saved.start_minimized!==false,ring_color:RING_COLORS.includes(saved.ring_color)?saved.ring_color:'urgency',layout:layoutId(saved.layout),onboarded:saved.onboarded};}catch{}
+  try{const saved=JSON.parse(localStorage.getItem('tokentray-settings'));if(saved&&Array.isArray(saved.disabled))settings={disabled:saved.disabled,acrylic:saved.acrylic!==false,start_minimized:saved.start_minimized!==false,ring_color:RING_COLORS.includes(saved.ring_color)?saved.ring_color:'urgency',layout:layoutId(saved.layout),onboarded:saved.onboarded,seen:saved.seen};}catch{}
   $('preview').hidden=false;
   snapshots=Object.fromEntries(PROVIDERS.map(p=>[p.id,{status:'needsAuth',windows:[],fetched_at:0}]));
   accounts={codex:{email:'alex@example.com',plan:'plus'},claude:{email:'alex@example.com',plan:'max'},copilot:{username:'alex-dev',plan:'individual'}};
@@ -444,3 +451,4 @@ if(firstRun()){page='first-run';$('overview').hidden=true;$('first-run').hidden=
 const sizeObserver=new ResizeObserver(resize);for(const el of [document.querySelector('header'),$('providers'),$('detail'),$('settings-page'),$('first-run'),$('notice')])sizeObserver.observe(el);
 window.addEventListener('resize',resize);
 renderSettings();render();material();reportMotion();setInterval(render,60000);
+decideNewProviders();

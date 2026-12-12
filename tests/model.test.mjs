@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {percent,resetText,statusText,visibleWindows,PROVIDERS} from '../ui/model.mjs';
+import {percent,resetText,statusText,visibleWindows,PROVIDERS,firstReadingPatch} from '../ui/model.mjs';
 test('all providers are distinct',()=>{assert.equal(new Set(PROVIDERS.map(p=>p.id)).size,PROVIDERS.length)});
 test('unknown quota differs from reported zero, activity count and text rows',()=>{assert.equal(percent({}),null);assert.equal(percent({used:0}),0);assert.equal(percent({used:0,count:12}),null);assert.equal(percent({used:0,detail:'About 25 days'}),null);assert.equal(percent({used:1.2}),120)});
 test('reset countdown never silently invents a reset',()=>{assert.match(resetText(null,1),/unavailable/);assert.match(resetText(1,2),/awaiting refresh/);assert.equal(resetText(3600001,1),'Resets in 1h')});
@@ -91,3 +91,10 @@ test('first run lists each claude account with its own sign-in state',()=>{
 
 import {countText} from '../ui/model.mjs';
 test('activity counts stay short in the ring and exact in details',()=>{assert.equal(countText(29766180,true),'~29.8M');assert.equal(countText(412,true),'~412');assert.equal(countText(29766180),'~29,766,180');});
+test('a new provider starts off when its first reading finds no sign-in',()=>{
+  const settings={disabled:['grok'],seen:['codex','grok']};
+  const patch=firstReadingPatch(settings,{codex:{status:'needsAuth'},mistral:{status:'needsAuth'},kiro:{status:'absent'},deepseek:{status:'derived'},kimi:{status:'error'}});
+  assert.deepEqual(new Set(patch.disabled),new Set(['grok','mistral','kiro']));
+  assert.deepEqual(new Set(patch.seen),new Set(['codex','grok','mistral','kiro','deepseek']));
+  assert.equal(firstReadingPatch(patch,{mistral:{status:'ok'},codex:{status:'needsAuth'},kimi:{status:'error'}}),null,'decided providers keep their setting');
+});
