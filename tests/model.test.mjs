@@ -88,3 +88,6 @@ test('first run lists each claude account with its own sign-in state',()=>{
   assert.deepEqual(found.find(f=>f.id==='claude'),{id:'claude',name:'Claude Gmail',found:true,state:'Signed in'});
   assert.deepEqual(found.find(f=>f.id==='claude-work'),{id:'claude-work',name:'Claude (work)',found:false,state:'Sign in needed'});
 });
+
+import {countText} from '../ui/model.mjs';
+test('activity counts stay short in the ring and exact in details',()=>{assert.equal(countText(29766180,true),'~29.8M');assert.equal(countText(412,true),'~412');assert.equal(countText(29766180),'~29,766,180');});

@@ -17,6 +17,8 @@ export const PROVIDERS = [
   {id:'amp',name:'Amp',mark:'AM',source:'Amp balance endpoint',help:'Run amp login in a terminal. TokenTray reads the Amp CLI key already on this PC.'},
 ];
 export function percent(w) { return w && w.detail == null && w.count == null && Number.isFinite(w.used) && w.used >= 0 ? Math.round(w.used * 100) : null; }
+// Activity counts can run to millions; the ring has room for about five characters.
+export function countText(n, compact=false) { return '~'+(compact ? new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(n) : n.toLocaleString('en')); }
 export function resetText(at, now=Date.now()) {
   if (!Number.isFinite(at) || at <= 0) return 'Reset unavailable';
   if (at <= now) return 'awaiting refresh';
