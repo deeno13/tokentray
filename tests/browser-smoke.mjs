@@ -29,22 +29,29 @@ const artifacts=new URL('../ui-test-results/',import.meta.url);
 await mkdir(artifacts,{recursive:true});
 const errors=[];
 
-async function openFixture(count,viewport={width:400,height:800},colorScheme='light',resizeFeedback=false){
+async function openFixture(count,viewport={width:400,height:800},colorScheme='light',resizeFeedback=false,claudeAccounts=[]){
   const context=await browser.newContext({viewport,colorScheme});
   const page=await context.newPage();
   page.on('pageerror',error=>errors.push(error.message));
   if(resizeFeedback)await page.exposeFunction('applyNativeResize',async({width,height})=>{
     await page.setViewportSize({width:Math.round(width),height:Math.min(620,Math.round(height))});
   });
-  await page.addInitScript(({ids,count})=>{
+  await page.addInitScript(({ids,count,claudeAccounts})=>{
     const events=new Map();
     const now=Date.now();
     const snapshots=Object.fromEntries(ids.map(id=>[id,{
-      status:id==='claude'?'needsAuth':'ok',fetched_at:now,
-      windows:[{label:'Current session',used:0.38,resets_at:now+3600000},{label:'Weekly limit',used:0.62,resets_at:now+432000000}],
+      status:'ok',fetched_at:now,
+      // The ring-color checks below read Claude's first window as a 62% warning.
+      windows:id==='claude'
+        ?[{label:'Current session',used:0.62,resets_at:now+3600000},{label:'Weekly limit',used:0.38,resets_at:now+432000000}]
+        :[{label:'Current session',used:0.38,resets_at:now+3600000},{label:'Weekly limit',used:0.62,resets_at:now+432000000}],
     }]));
+    for(const a of claudeAccounts)if(!snapshots[a.id])snapshots[a.id]={
+      status:'ok',fetched_at:now,
+      windows:[{label:'Current session',used:0.42,resets_at:now+3600000},{label:'Weekly limit',used:0.2,resets_at:now+432000000}],
+    };
     window.smoke={
-      calls:[],settings:{disabled:ids.slice(count),acrylic:true,start_minimized:true,ring_color:'urgency',layout:'grid',onboarded:true},
+      calls:[],claudeAccounts,settings:{disabled:ids.slice(count),acrylic:true,start_minimized:true,ring_color:'urgency',layout:'grid',onboarded:true},
       failSave:false,deferRefresh:false,deferHide:false,
       emit(name,payload){for(const listener of events.get(name)||[])listener({payload});},
     };
@@ -55,6 +62,7 @@ async function openFixture(count,viewport={width:400,height:800},colorScheme='li
         if(name==='get_settings')return structuredClone(state.settings);
         if(name==='get_startup')return false;
         if(name==='get_accounts')return {codex:{email:'a-very-long-synthetic-account-name-for-wrapping-checks@example.invalid',plan:'Synthetic plan'}};
+        if(name==='get_claude_accounts')return structuredClone(state.claudeAccounts);
         if(name==='get_all')return snapshots;
         if(name==='set_material')return false;
         if(name==='resize_popup'&&window.applyNativeResize)return window.applyNativeResize(args);
@@ -67,7 +75,7 @@ async function openFixture(count,viewport={width:400,height:800},colorScheme='li
         if(name==='hide_popup'&&state.deferHide)return new Promise(resolve=>state.finishHide=resolve);
       }},
     };
-  },{ids:PROVIDERS.map(p=>p.id),count});
+  },{ids:PROVIDERS.map(p=>p.id),count,claudeAccounts});
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   await page.waitForFunction(count=>document.querySelectorAll('.provider').length===count
     &&window.smoke.calls.some(call=>call.name==='resize_popup'),count);
@@ -287,6 +295,36 @@ try{
   await feedback.context.close();
   console.log('PASS resize feedback: 3 grow/shrink cycles, overview '+baseline.height+'px, detail '+detailHeight+'px, settings clamped to 620px, '+(settled.calls-baseline.calls)+' resize requests for 12 transitions');
 
+  // Two signed-in Claude accounts: one row each, own readings, own toggle, live renames.
+  const multi=await openFixture(9,{width:400,height:800},'light',false,[{id:'claude',name:'Claude Gmail'},{id:'claude-work',name:'Claude Acme'}]);
+  await checkGeometry(multi.page,9,400);
+  assert.match(await multi.page.locator('[data-provider="claude"] .provider-name').innerText(),/Claude Gmail/);
+  assert.match(await multi.page.locator('[data-provider="claude-work"] .provider-name').innerText(),/Claude Acme/);
+  assert.ok(await multi.page.locator('[data-provider="claude-work"]').evaluate(element=>element.classList.contains('claude')),'account rows keep the Claude accent class');
+  await multi.page.evaluate(()=>window.smoke.emit('claude-work',{status:'ok',fetched_at:Date.now(),windows:[{label:'Current session',used:0.91,resets_at:Date.now()+3600000}]}));
+  assert.match(await multi.page.locator('[data-provider="claude-work"] .value').innerText(),/91%/,'the second account reads its own event channel');
+  await multi.page.locator('[data-provider="claude-work"]').click();
+  await multi.page.waitForFunction(()=>!document.getElementById('detail').hidden);
+  assert.match(await multi.page.locator('#detail').innerText(),/Claude Acme/);
+  assert.match(await multi.page.locator('#detail').innerText(),/91%/);
+  await multi.page.locator('#settings').click();
+  const workToggle=multi.page.locator('#toggle-claude-work');
+  assert.equal(await workToggle.count(),1,'each account has its own settings toggle');
+  await workToggle.click();
+  await multi.page.waitForFunction(()=>window.smoke.settings.disabled.includes('claude-work'));
+  await multi.page.locator('#back').click();
+  assert.equal(await multi.page.locator('[data-provider="claude-work"]').count(),0,'disabling an account removes only its row');
+  assert.equal(await multi.page.locator('[data-provider="claude"]').count(),1);
+  await multi.page.evaluate(()=>window.smoke.emit('claude-accounts',[{id:'claude',name:'Claude Gmail'},{id:'claude-work',name:'Claude me@acme.com'}]));
+  await multi.page.locator('#settings').click();
+  assert.match(await multi.page.locator('#provider-settings label:has(#toggle-claude-work) .setting-name').innerText(),/Claude me@acme.com/,'a rename reaches the settings row');
+  await multi.page.locator('#toggle-claude-work').click();
+  await multi.page.waitForFunction(()=>!window.smoke.settings.disabled.includes('claude-work'));
+  await multi.page.locator('#back').click();
+  assert.equal(await multi.page.locator('[data-provider="claude-work"]').count(),1,'re-enabling restores the row');
+  await multi.context.close();
+  console.log('PASS claude accounts: two rows, own readings and toggles, live rename');
+
   const contrast=await openFixture(8);
   await contrast.page.emulateMedia({forcedColors:'active'});
   await contrast.page.keyboard.press('Tab');
@@ -307,7 +345,7 @@ try{
   await contrast.context.close();
   assert.deepEqual(errors,[],'all browser scenarios are free of uncaught page errors');
   console.log('PASS forced colors: visible keyboard focus, native checkbox, keyboard toggle');
-  console.log('PASS 9 browser scenarios; no uncaught page errors.');
+  console.log('PASS 10 browser scenarios; no uncaught page errors.');
   console.log('Browser checks use a synthetic Tauri bridge; they do not verify native window placement.');
 }finally{
   await browser?.close();

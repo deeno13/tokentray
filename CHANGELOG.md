@@ -37,6 +37,12 @@
 ### Security
 
 - Expired Kimi or Kiro access tokens are reported as needing sign-in; no token is refreshed and no CLI agent turn is started.
+- Every signed-in Claude account is shown as its own provider row: `~/.claude` (or `CLAUDE_CONFIG_DIR`) and each `~/.claude-<slug>` folder holding a Claude Code sign-in, discovered read-only. Rows are named from the sign-in (Claude Gmail, Claude Acme), from the folder (Claude (work)), or plain Claude when it is the only account. The default account keeps the `claude` settings id and its existing cache.
+- Per-account Claude readings: separate credentials, cached snapshots, a five-minute request floor (manual refresh included), and 429 Retry-After backoff persisted per account. Disabling a row stops reading that account.
+
+### Changed
+
+- An expired Claude credential reports *Sign-in needed* without sending the token; Claude Code refreshes it on its next use.
 
 ## [0.1.1] - 2026-09-21
 

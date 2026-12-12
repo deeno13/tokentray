@@ -58,3 +58,33 @@ test('the Command Code and DeepSeek Harness entries describe where their reading
   assert.match(cc.source,/billing/);assert.match(ds.source,/balance/);
   assert.match(cc.help,/desktop app/);assert.match(ds.help,/~?\.dsh/);
   assert.equal(discovery({commandcode:{status:'ok'},deepseek:{status:'absent'}}).length,PROVIDERS.length);});
+
+import {providerList} from '../ui/model.mjs';
+test('each signed-in claude account becomes its own row in the claude position',()=>{
+  const rows=providerList([{id:'claude',name:'Claude Gmail'},{id:'claude-work',name:'Claude Acme'}]);
+  assert.equal(rows.length,PROVIDERS.length+1);
+  assert.deepEqual(rows.slice(0,4).map(p=>p.id),['codex','claude','claude-work','cursor']);
+  assert.equal(rows[1].name,'Claude Gmail');assert.equal(rows[2].name,'Claude Acme');
+  assert.equal(rows[2].mark,'CL');assert.equal(rows[2].family,'claude');
+  assert.equal(rows[1].family,'claude');
+});
+test('without a native account list the claude row stays single and plain',()=>{
+  const rows=providerList([]);
+  assert.equal(rows.length,PROVIDERS.length);
+  assert.equal(rows.find(p=>p.id==='claude').name,'Claude');
+  assert.deepEqual(providerList(),rows);
+  assert.deepEqual(providerList(undefined),rows);
+});
+test('disabling one claude account stops only that row',()=>{
+  const accounts=[{id:'claude',name:'Claude'},{id:'claude-work',name:'Claude (work)'}];
+  assert.deepEqual(enabledProviders({disabled:['claude-work']},accounts).map(p=>p.id),['codex','claude','cursor','antigravity','glm','grok','opencode','copilot']);
+  assert.deepEqual(enabledProviders({disabled:['claude']},accounts).map(p=>p.id).filter(id=>id.startsWith('claude')),['claude-work']);
+  assert.equal(enabledProviders({disabled:['claude','claude-work']},accounts).length,PROVIDERS.length-1);
+});
+test('first run lists each claude account with its own sign-in state',()=>{
+  const accounts=[{id:'claude',name:'Claude Gmail'},{id:'claude-work',name:'Claude (work)'}];
+  const found=discovery({claude:{status:'ok'},'claude-work':{status:'needsAuth'}},accounts);
+  assert.equal(found.length,PROVIDERS.length+1);
+  assert.deepEqual(found.find(f=>f.id==='claude'),{id:'claude',name:'Claude Gmail',found:true,state:'Signed in'});
+  assert.deepEqual(found.find(f=>f.id==='claude-work'),{id:'claude-work',name:'Claude (work)',found:false,state:'Sign in needed'});
+});

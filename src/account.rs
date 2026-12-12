@@ -10,15 +10,14 @@ pub fn publish(app: &AppHandle, id: &str, account: Account) {
     let map = { let state=app.state::<crate::AppState>(); let mut map=state.accounts.lock().unwrap();map.insert(id.into(),account);map.clone() };
     let _=app.emit("accounts",map);
 }
-fn claude_files() -> (Value, Value) {
-    let Some(home)=dirs::home_dir() else {return (Value::Null,Value::Null)};
-    let custom=std::env::var_os("CLAUDE_CONFIG_DIR").map(std::path::PathBuf::from);
-    let dir=custom.clone().unwrap_or_else(||home.join(".claude"));
-    let config=custom.map(|p|p.join(".claude.json")).unwrap_or_else(||home.join(".claude.json"));
-    fn read(path: std::path::PathBuf) -> Value {std::fs::read(path).ok().and_then(|b|serde_json::from_slice(&b).ok()).unwrap_or(Value::Null)}
-    let profile=read(config);
-    let credentials=[".credentials.json","credentials.json"].into_iter().map(|name|read(dir.join(name))).find(|v|!v.is_null()).unwrap_or(Value::Null);
-    (profile, credentials)
+fn read_json(path: &std::path::Path) -> Value { std::fs::read(path).ok().and_then(|b|serde_json::from_slice(&b).ok()).unwrap_or(Value::Null) }
+/// One Claude account's identity, from its own folder and sign-in record.
+pub fn claude_at(dir: &std::path::Path, profile_file: &std::path::Path) -> (Account, String) {
+    let profile=read_json(profile_file);
+    let credentials=[".credentials.json","credentials.json"].into_iter().map(|name|read_json(&dir.join(name))).find(|v|!v.is_null()).unwrap_or(Value::Null);
+    let account = project(&profile, &credentials);
+    let fp = fingerprint(&account);
+    (account, fp)
 }
 fn project(profile: &Value, credentials: &Value) -> Account {
     Account {email:clean(profile["oauthAccount"]["emailAddress"].as_str()),plan:clean(credentials["claudeAiOauth"]["subscriptionType"].as_str()),..Default::default()}
@@ -34,16 +33,23 @@ fn fingerprint(account: &Account) -> String {
         _ => String::new(),
     }
 }
-/// The local account plus its non-secret fingerprint.
-pub fn claude_identity() -> (Account, String) {
-    let (profile, credentials) = claude_files();
-    let account = project(&profile, &credentials);
-    let fp = fingerprint(&account);
-    (account, fp)
-}
-pub fn claude() -> Account { claude_identity().0 }
 #[cfg(test)] mod tests {
-    use super::*;use serde_json::json;
+    use super::*;use serde_json::json;use std::path::Path;
+    #[test] fn claude_identity_reads_one_account_folder() {
+        let dir = std::env::temp_dir().join(format!("tokentray-claude-identity-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(".claude.json"), br#"{"oauthAccount":{"emailAddress":"work@example.com"}}"#).unwrap();
+        std::fs::write(dir.join(".credentials.json"), br#"{"claudeAiOauth":{"accessToken":"NEVER-EXPORT","subscriptionType":"team"}}"#).unwrap();
+        let (account, fp) = claude_at(&dir, &dir.join(".claude.json"));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(account.email.as_deref(), Some("work@example.com"));
+        assert_eq!(account.plan.as_deref(), Some("team"));
+        assert!(!fp.contains("NEVER-EXPORT"));
+        assert!(!serde_json::to_string(&account).unwrap().contains("NEVER-EXPORT"));
+        let (missing, fp) = claude_at(Path::new("/tokentray-nonexistent-fixture"), Path::new("/tokentray-nonexistent-fixture/.claude.json"));
+        assert!(missing.email.is_none());
+        assert!(fp.is_empty());
+    }
     #[test] fn account_projection_excludes_secrets() {let a=codex(&json!({"account":{"email":"sample@example.com","planType":"plus","accessToken":"NEVER-EXPORT"},"token":"NEVER-EXPORT"}));let output=serde_json::to_string(&a).unwrap();assert!(!output.contains("NEVER-EXPORT"));assert_eq!(a.email.as_deref(),Some("sample@example.com"));assert_eq!(a.plan.as_deref(),Some("plus"));}
     #[test] fn missing_and_invalid_metadata_remain_unknown() {assert!(codex(&json!({"account":null})).email.is_none());assert!(clean(Some("bad\nvalue")).is_none());assert!(clean(Some(&"a".repeat(255))).is_none());}
     #[test] fn fingerprint_ignores_a_refreshed_token_but_not_a_switched_account() {
