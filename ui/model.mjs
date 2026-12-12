@@ -2,7 +2,7 @@ export const PROVIDERS = [
   {id:'codex',name:'Codex',mark:'CX',source:'Codex app-server',help:'Sign in to the native Codex CLI with your ChatGPT account.'},
   {id:'claude',name:'Claude Code',mark:'CL',source:'Claude usage endpoint',help:'Sign in with Claude Code. TokenTray reads the Windows session already on this PC.'},
   {id:'cursor',name:'Cursor',mark:'CU',source:'Cursor usage endpoint',help:'Install Cursor and sign in to your account.'},
-  {id:'antigravity',name:'Antigravity',mark:'AG',source:'Local bridge / quota API',help:'Open Antigravity and sign in. Some accounts expose only an activity count.'},
+  {id:'antigravity',name:'Antigravity',mark:'AG',source:'Official agy CLI / local bridge',help:'Install and sign in with the agy CLI or open Antigravity. Some accounts expose only an activity count.'},
   {id:'glm',name:'GLM',mark:'GL',source:'Z.ai Coding Plan',help:'Connect your Z.ai plan in Claude Code, ZCode, or OpenCode.'},
   {id:'grok',name:'Grok',mark:'GR',source:'Grok Build billing',help:'Sign in with Grok CLI using an xAI account.'},
   {id:'opencode',name:'OpenCode',mark:'OC',source:'OpenCode Go plan',help:'Connect the OpenCode Go plan in OpenCode. Other provider keys do not represent Go usage.'},

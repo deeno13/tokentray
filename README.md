@@ -89,7 +89,7 @@ TokenTray reuses credentials from the vendor's own Windows tool. It never asks y
 | **Codex** | `codex app-server` / `account/rateLimits/read`, falling back to the newest local session snapshot | Native Codex CLI signed in with ChatGPT; the fallback reads `~/.codex/sessions` read-only and is marked stale |
 | **Claude Code** | Usage endpoint | `.claude/.credentials.json`; honors `CLAUDE_CONFIG_DIR` |
 | **Cursor** | Usage summary | Signed-in editor; reads `state.vscdb` only |
-| **Antigravity** | Local bridge, quota API, or derived activity count | Installed and signed in; a derived count is not a quota percentage |
+| **Antigravity** | Official `agy` CLI `/usage` print when installed; otherwise local bridge, quota API, or derived activity count | Installed and signed in; a derived count is not a quota percentage |
 | **GLM** | Z.ai / BigModel Coding Plan | Existing key in Claude Code, ZCode, or OpenCode |
 | **Grok** | Grok Build billing endpoint | `.grok/auth.json` with an xAI session |
 | **OpenCode** | OpenCode Go usage (`zen/go` key or `inference/go` OAuth) | An `oc_sk_` console key under auth.json `"opencode"` (preferred), an `opencode-go` key, or the 1.18+ OAuth sign-in in `opencode.db`; no Go plan shows "No OpenCode Go subscription" |
@@ -98,6 +98,8 @@ TokenTray reuses credentials from the vendor's own Windows tool. It never asks y
 Codex labels a window by its reported duration, so a free plan's 30-day primary is a monthly limit; Spark and Code review windows appear as extra rows when Codex reports them.
 
 Unsigned or unavailable providers remain visible with their status.
+
+With the official Antigravity CLI installed (`%LOCALAPPDATA%\agy\bin\agy.exe` or on `PATH`), TokenTray reads its read-only `/usage` print first, at most once every five minutes, and shows each reported quota row separately: Gemini 5-hour and weekly, Claude/GPT 5-hour and weekly, and Argon. It does not combine them into a total. If `agy` is absent or fails, the local bridge, Google quota API, and derived activity count remain as fallbacks. Restart TokenTray after installing or removing `agy`.
 
 ## Use TokenTray
 
@@ -148,7 +150,7 @@ This is every host TokenTray can contact, and it is the complete list. There is 
 | **Codex** | none — reads a local `codex app-server` process or `~/.codex/sessions`; TokenTray makes no network call for Codex and never contacts ChatGPT's usage API |
 | **Claude Code** | `api.anthropic.com` |
 | **Cursor** | `cursor.com` |
-| **Antigravity** | `cloudcode-pa.googleapis.com`, and `127.0.0.1` for the local bridge |
+| **Antigravity** | `cloudcode-pa.googleapis.com`, and `127.0.0.1` for the local bridge. The installed `agy` CLI reads the quota in its own process using its own session; TokenTray does not make a new network call for it |
 | **GLM** | `api.z.ai`, `open.bigmodel.cn` |
 | **Grok** | `cli-chat-proxy.grok.com` |
 | **OpenCode** | `opencode.ai` (`/zen/go/v1/usage` for a key, `/inference/go/v1/usage` for OAuth) |
@@ -204,7 +206,7 @@ Windows CI runs the tests, a `cargo-deny` dependency audit, and the locked relea
 - **"WebView2 Runtime is not installed":** the portable build cannot install it. Use the installer instead, or install the runtime and start TokenTray again.
 - **Missing tray icon:** open the `^` overflow and drag TokenTray into the notification area.
 - **Provider unavailable:** sign in with the vendor's Windows tool. WSL-only sign-ins and multiple accounts are not supported.
-- **Antigravity shows a count:** this is a derived activity count, not a quota percentage.
+- **Antigravity shows a count:** this is a derived activity count, not a quota percentage. A CLI reading is only shown when the installed `agy` CLI can print its signed-in quota.
 - **Startup stopped working:** disable and re-enable it after moving the executable.
 - **Opaque popup:** Acrylic may be disabled or unavailable because of Windows accessibility settings.
 

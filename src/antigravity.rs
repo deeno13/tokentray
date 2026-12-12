@@ -7,7 +7,11 @@
 //! the language_server running on this machine — it holds the credential and the client identity
 //! and asks Google itself.
 //!
-//! Data paths, most honest first (same as upstream):
+//! Data paths, most honest first:
+//!   0. Official `agy` CLI when installed: its read-only `--sandbox --print /usage` print is run
+//!      hidden with a timeout, parsed into one window per quota row (Gemini 5h/weekly, Claude/GPT
+//!      5h/weekly and Argon), and never combined into an invented total. The attempt is rate-limited
+//!      to once per `CLI_TTL`, including manual refreshes.
 //!   1. Local bridge: find the `language_server*` process (its command line carries
 //!      `--csrf_token <t>`; the port is `--https_server_port 0`, i.e. random at runtime, and can
 //!      only be found in the listening table; it opens two ports and only one answers this RPC,
@@ -39,10 +43,11 @@ use crate::usage::{LimitWindow, UsageSnapshot};
 use crate::AppState;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager};
 
 const POLL_SECS: u64 = 300;
+const CLI_TTL: Duration = Duration::from_secs(300);
 const LOAD_CODE_ASSIST: &str = "https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist";
 const QUOTA_SUMMARY: &str = "https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary";
 const LS_SERVICE: &str = "/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary";
@@ -88,9 +93,12 @@ fn persist(s: &UsageSnapshot) {
     }
 }
 
-/// Is Antigravity installed: the state directory exists, or Credential Manager holds its token
+/// Is Antigravity installed: the official CLI is available, the state directory exists, or
+/// Credential Manager holds its token
 pub fn present() -> bool {
-    state_root().map(|p| p.is_dir()).unwrap_or(false) || read_credential_raw().is_some()
+    crate::agy_cli::find_agy().is_some()
+        || state_root().map(|p| p.is_dir()).unwrap_or(false)
+        || read_credential_raw().is_some()
 }
 
 // ---------------- 1. Local bridge ----------------
@@ -461,10 +469,45 @@ pub fn requests_today() -> (u64, Option<u64>) {
 struct Runtime {
     endpoint: Option<Endpoint>,
     ever_bridged: bool,
+    cli_read_at: Option<Instant>,
+}
+
+impl Runtime {
+    /// A CLI read is due at startup and then at most once per TTL, including manual refreshes.
+    fn cli_due(&self) -> bool {
+        self.cli_read_at.is_none_or(|at| at.elapsed() >= CLI_TTL)
+    }
 }
 
 fn read_once(app: &AppHandle, rt: &mut Runtime, prev: &UsageSnapshot) -> UsageSnapshot {
     let mut snap = UsageSnapshot::default();
+    // 0. Official CLI first when installed: each quota row becomes its own window, and the
+    // attempt (success or failure) starts a cooldown that a manual refresh cannot bypass.
+    if crate::agy_cli::find_agy().is_some() {
+        if rt.cli_due() {
+            rt.cli_read_at = Some(Instant::now());
+            match crate::agy_cli::read_quota() {
+                Ok(w) => {
+                    snap.status = "ok".into();
+                    snap.windows = w;
+                    snap.fetched_at = now_ms();
+                    snap.note = "via Antigravity CLI".into();
+                    return snap;
+                }
+                Err(e) => crate::applog(&format!("antigravity: CLI read failed ({e})")),
+            }
+        } else if prev.note.starts_with("via Antigravity CLI") && !prev.windows.is_empty() {
+            return prev.clone();
+        }
+        // A CLI that answered before but cannot now keeps its last reading rather than
+        // degrading to a bridge or a count that describes a different account's quota.
+        if prev.note.starts_with("via Antigravity CLI") && !prev.windows.is_empty() {
+            snap = prev.clone();
+            snap.status = "stale".into();
+            snap.note = "Antigravity CLI could not be read — last reading kept".into();
+            return snap;
+        }
+    }
     // 1. Local bridge (the cached endpoint first; the port changes on every launch, so a miss is normal)
     let mut bridge_err = String::new();
     let mut tried = false;
@@ -590,7 +633,7 @@ pub fn start(app: AppHandle) {
                 }
             }
         }
-        let mut rt = Runtime { endpoint: None, ever_bridged: false };
+        let mut rt = Runtime { endpoint: None, ever_bridged: false, cli_read_at: None };
         loop {
             if !crate::provider_enabled(&app, "antigravity") { std::thread::sleep(std::time::Duration::from_secs(1)); continue; }
             let prev = {
@@ -612,7 +655,11 @@ pub fn probe() -> String {
     let cred = read_credentials();
     let ep = discover();
     format!(
-        "Antigravity: state dir {} ({}) | Credential Manager gemini:antigravity {} | language_server {}",
+        "Antigravity: official CLI {} | state dir {} ({}) | Credential Manager gemini:antigravity {} | language_server {}",
+        match crate::agy_cli::find_agy() {
+            Some(p) => format!("installed at {}", p.display()),
+            None => "not installed".into(),
+        },
         root,
         if has_root { "present" } else { "missing" },
         match cred {
