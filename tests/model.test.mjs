@@ -1,6 +1,6 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {percent,resetText,statusText,visibleWindows,PROVIDERS} from '../ui/model.mjs';
-test('all requested providers are distinct',()=>{assert.equal(PROVIDERS.length,10);assert.equal(new Set(PROVIDERS.map(p=>p.id)).size,10)});
+test('all requested providers are distinct',()=>{assert.equal(PROVIDERS.length,9);assert.equal(new Set(PROVIDERS.map(p=>p.id)).size,9)});
 test('unknown quota differs from reported zero and activity count',()=>{assert.equal(percent({}),null);assert.equal(percent({used:0}),0);assert.equal(percent({used:0,count:12}),null);assert.equal(percent({used:1.2}),120)});
 test('reset countdown never silently invents a reset',()=>{assert.match(resetText(null,1),/unavailable/);assert.match(resetText(1,2),/awaiting refresh/);assert.equal(resetText(3600001,1),'Resets in 1h')});
 test('old successful readings become visibly stale',()=>assert.equal(statusText({status:'ok',fetched_at:1},400000),'Stale'));
@@ -10,7 +10,7 @@ import {innerWindow} from '../ui/model.mjs';
 test('inner ring takes the next percentage window and skips activity counts',()=>{assert.equal(innerWindow([{used:.1},{used:.2}]).used,.2);assert.equal(innerWindow([{used:.1}]),null);assert.equal(innerWindow([{used:.1},{count:5},{used:.3}]).used,.3);assert.equal(innerWindow([]),null);assert.equal(innerWindow(),null);});
 
 import {enabledProviders} from '../ui/model.mjs';
-test('provider settings hide disabled entries and preserve provider order',()=>{assert.deepEqual(enabledProviders({disabled:['codex','grok','unknown']}).map(p=>p.id),['claude','cursor','antigravity','glm','opencode','copilot','mistral','qoder']);assert.equal(enabledProviders({disabled:PROVIDERS.map(p=>p.id)}).length,0);assert.equal(enabledProviders().length,10);});
+test('provider settings hide disabled entries and preserve provider order',()=>{assert.deepEqual(enabledProviders({disabled:['codex','grok','unknown']}).map(p=>p.id),['claude','cursor','antigravity','glm','opencode','copilot','mistral']);assert.equal(enabledProviders({disabled:PROVIDERS.map(p=>p.id)}).length,0);assert.equal(enabledProviders().length,9);});
 
 import {accountText} from '../ui/model.mjs';
 test('settings show identity and plan while hiding signed-out identity',()=>{const a={email:'alex@example.com',plan:'plus'};assert.match(accountText(a,{status:'ok'}),/alex@example.com.*plus plan/);assert.doesNotMatch(accountText(a,{status:'needsAuth'}),/alex@example.com/);assert.equal(accountText({email:'alex@example.com'},{status:'ok'}),'alex@example.com');assert.equal(accountText(null,{status:'ok'}),'Updated');assert.match(accountText({username:'alex'},{status:'ok'},true),/@alex.*Paused/);});
