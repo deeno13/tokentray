@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.2.0] - 2026-12-12
 
 ### Added
 
@@ -19,20 +19,19 @@
 - Codex falls back to the newest local session snapshot when `codex app-server` is unavailable, marked stale with the snapshot's own timestamp. Spark and Code review windows appear when reported, and a free plan's 30-day primary window is labelled monthly.
 - OpenCode prefers an `oc_sk_` console key under auth.json `"opencode"`, supports the OpenCode 1.18+ OAuth sign-in in `opencode.db`, and shows the monthly window. A sign-in without a Go plan reports "No OpenCode Go subscription".
 
+### Fixed
+
+- Large activity counts are shortened in the ring (for example `~29.8M`) and shown in full in details.
+- The Settings page no longer shows a second close icon beside the header's close control.
+- `install.ps1` and the Scoop autoupdate accept `sha256sum`'s binary-mode marker instead of failing to match the release asset name.
+
 ### Security
 
 - Every new adapter borrows credentials read-only, sends them only to its provider's own host with redirects disabled, and never refreshes a token, starts a sign-in, or edits provider configuration. An expired Claude, Kimi or Kiro token reports *Sign-in needed* without being sent.
 - `rusqlite` 0.44 bundles a SQLite with the WAL page-size fix (RUSTSEC-2026-0459); TokenTray opens other apps' SQLite files.
 - `ruzstd` 0.9.1 bounds per-block output (RUSTSEC-2026-0344).
 
-## [0.1.1] - 2026-09-21
-
-### Fixed
-
-- The Settings page no longer shows a second close icon beside the header's close control.
-- `install.ps1` and the Scoop autoupdate accept `sha256sum`'s binary-mode marker instead of failing to match the release asset name.
-
-[0.1.1]: https://github.com/deeno13/tokentray/releases/tag/v0.1.1
+[0.2.0]: https://github.com/deeno13/tokentray/releases/tag/v0.2.0
 
 ## [0.1.0] - 2026-09-21
 
