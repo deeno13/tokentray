@@ -92,7 +92,7 @@ pub struct BalanceReading {
 fn decode_frames(bytes: &[u8]) -> Option<Vec<u8>> {
     use std::io::{Cursor, Read as _};
     let mut cursor = Cursor::new(bytes);
-    let mut decoder = ruzstd::FrameDecoder::new();
+    let mut decoder = ruzstd::decoding::FrameDecoder::new();
     let mut out: Vec<u8> = Vec::with_capacity(bytes.len() * 4 + 4096);
     let total = bytes.len() as u64;
     let mut frames = 0u32;
@@ -106,7 +106,7 @@ fn decode_frames(bytes: &[u8]) -> Option<Vec<u8>> {
         while !decoder.is_finished() {
             let before = cursor.position();
             if decoder
-                .decode_blocks(&mut cursor, ruzstd::BlockDecodingStrategy::UptoBytes(256 * 1024))
+                .decode_blocks(&mut cursor, ruzstd::decoding::BlockDecodingStrategy::UptoBytes(256 * 1024))
                 .is_err()
             {
                 break;
