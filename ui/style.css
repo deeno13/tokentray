@@ -293,6 +293,8 @@ progress::-webkit-progress-value { background: var(--ring-color, var(--accent));
 .glm { --accent: #966900; }
 .opencode { --accent: #656c59; }
 .copilot { --accent: #7957aa; }
+.kilo { --accent: #8a4b7a; }
+.apify { --accent: #3d7a5a; }
 .native-acrylic { background: transparent; }
 .native-acrylic body { background: rgba(245,245,248,.3); }
 
@@ -312,6 +314,8 @@ progress::-webkit-progress-value { background: var(--ring-color, var(--accent));
   .glm { --accent: #d6bd7f; }
   .opencode { --accent: #b4c3a2; }
   .copilot { --accent: #c4a5f0; }
+  .kilo { --accent: #e2a8d0; }
+  .apify { --accent: #8fd4b0; }
 }
 @media (forced-colors: active) {
   :root, .native-acrylic, .native-acrylic body { background: Canvas; color: CanvasText; }

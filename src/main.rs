@@ -9,6 +9,8 @@ mod antigravity;
 mod agy_cli;
 mod extras;
 mod mistral;
+mod kilo;
+mod apify;
 mod config;
 mod autostart;
 mod webview2;
@@ -348,6 +350,8 @@ fn main() {
             cursor::start(app.handle().clone()); antigravity::start(app.handle().clone());
             extras::start(app.handle().clone());
             mistral::start(app.handle().clone());
+            kilo::start(app.handle().clone());
+            apify::start(app.handle().clone());
             // Automation tools often exclude tray/tool windows from their inventory.
             // This explicit developer mode exposes the same flyout for inspection.
             let inspect = std::env::args().any(|arg| arg == "--inspect");
